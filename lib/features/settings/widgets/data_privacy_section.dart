@@ -48,7 +48,8 @@ class DataPrivacySection extends ConsumerWidget {
     );
 
     if (!confirmed || !context.mounted) return;
-    HapticFeedback.heavyImpact();
+    await HapticFeedback.heavyImpact();
+    if (!context.mounted) return;
 
     final container = ProviderScope.containerOf(context, listen: false);
     // Tunggu generasi & tulis post-process selesai sebelum tabel dikosongkan.
@@ -73,7 +74,8 @@ class DataPrivacySection extends ConsumerWidget {
     );
 
     if (!confirmed || !context.mounted) return;
-    HapticFeedback.heavyImpact();
+    await HapticFeedback.heavyImpact();
+    if (!context.mounted) return;
 
     final container = ProviderScope.containerOf(context, listen: false);
     // Hentikan pekerjaan yang masih menulis ke database & audio aktif.

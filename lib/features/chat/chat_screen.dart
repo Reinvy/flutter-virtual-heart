@@ -450,7 +450,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (stopFailed) {
         _showSnack(strings.chatSttUnavailable);
       } else if (transcript.trim().isNotEmpty) {
-        HapticFeedback.lightImpact();
+        unawaited(HapticFeedback.lightImpact());
         _insertTranscript(transcript.trim());
       }
       return;
@@ -494,7 +494,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     switch (result) {
       case SttStartResult.started:
-        HapticFeedback.lightImpact();
+        unawaited(HapticFeedback.lightImpact());
         setState(() => _isListening = true);
       case SttStartResult.permissionDenied:
         _showSnack(

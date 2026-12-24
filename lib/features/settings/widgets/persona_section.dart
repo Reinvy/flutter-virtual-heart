@@ -42,7 +42,8 @@ class PersonaSection extends ConsumerWidget {
     );
 
     if (!confirmed || !context.mounted) return;
-    HapticFeedback.heavyImpact();
+    await HapticFeedback.heavyImpact();
+    if (!context.mounted) return;
 
     final container = ProviderScope.containerOf(context, listen: false);
     await container.read(chatProvider.notifier).cancelGeneration();

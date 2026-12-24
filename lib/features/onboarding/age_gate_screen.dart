@@ -218,7 +218,11 @@ class _AgeGateScreenState extends ConsumerState<AgeGateScreen> {
     if (_declining) return;
     _declining = true;
     final strings = ref.read(appStringsProvider);
-    HapticFeedback.mediumImpact();
+    await HapticFeedback.mediumImpact();
+    if (!mounted) {
+      _declining = false;
+      return;
+    }
     try {
       final confirmed = await showConfirmDialog(
         context,
@@ -228,7 +232,7 @@ class _AgeGateScreenState extends ConsumerState<AgeGateScreen> {
         cancelLabel: strings.commonCancel,
         destructive: false,
       );
-      if (confirmed && mounted) SystemNavigator.pop();
+      if (confirmed && mounted) await SystemNavigator.pop();
     } finally {
       _declining = false;
     }

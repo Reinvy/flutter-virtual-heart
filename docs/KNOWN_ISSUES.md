@@ -12,7 +12,7 @@ bergeser).
 | --- | --- | --- | --- | --- | --- |
 | KI-01 | tinggi | Web | `lib/features/settings/widgets/data_privacy_section.dart`, `lib/services/stt_service.dart`, `lib/features/model/model_download_screen.dart` (semua `dart:io`) | open | Web tidak didukung; tidak ada fallback. `web/index.html` menyatakan ini eksplisit. |
 | KI-02 | sedang | macOS/Linux/Windows | `linux/`, `windows/`, `macos/` | open | Desktop eksperimental, tidak diuji di CI; rekaman Linux butuh `parecord`/`ffmpeg`. |
-| KI-03 | sedang | iOS/macOS | `ios/Podfile`, `macos/Runner.xcodeproj` | open | Konfigurasi disetel (iOS 16, macOS 14, entitlements, macro `PERMISSION_MICROPHONE`/`PERMISSION_SPEECH_RECOGNIZER`), tetapi build belum pernah dijalankan di lingkungan ini (tanpa Xcode). |
+| KI-03 | sedang | iOS/macOS | `ios/Podfile`, `ios/Runner/AppDelegate.swift`, `macos/Runner.xcodeproj` | open | Konfigurasi disetel (iOS 16, macOS 14, entitlements, `UNUserNotificationCenter` delegate, `files.user-selected.read-write`, macro `PERMISSION_MICROPHONE`/`PERMISSION_SPEECH_RECOGNIZER`), tetapi build belum pernah dijalankan di lingkungan ini (tanpa Xcode). |
 | KI-20 | tinggi | Semua runtime native | `lib/services/ai/model_service.dart`, `lib/services/tts_service.dart`, `lib/services/stt_service.dart`, `lib/services/notification_service.dart` | unverified | Stop-generation, ganti model, TTS bahasa, STT izin ditolak, tap notifikasi, dan dialog simpan ekspor hanya bisa diverifikasi di perangkat. Logika sudah diimplementasi + dianalisis statis; jangan mengklaim lulus sebelum dicoba. |
 
 ## 2. Fitur & perilaku
@@ -51,7 +51,7 @@ bergeser).
 
 | ID | Severity | Area | Bukti | Status | Catatan |
 | --- | --- | --- | --- | --- | --- |
-| KI-16 | tinggi | Rilis | `android/app/build.gradle.kts` (`namespace`/`applicationId`, `signingConfig`) | open | Application ID masih `com.example.edge_chat` dan release ditandatangani kunci debug. Wajib diganti sebelum publikasi. |
+| KI-16 | tinggi | Rilis | `android/app/build.gradle.kts`, `ios/Runner.xcodeproj/project.pbxproj`, `macos/Runner/Configs/AppInfo.xcconfig` | open | Application ID / Bundle Identifier masih `com.example.edge_chat` (Android) / `com.example.edgeChat` (iOS & macOS) dan release Android masih ditandatangani kunci debug. Wajib diganti sebelum publikasi. |
 | KI-17 | rendah | Privasi | `lib/core/design/app_theme.dart` (`GoogleFonts`) | open | Font diambil saat runtime (butuh jaringan, IP terkirim ke Google Fonts). Bundling font lokal menghilangkan ketergantungan ini. |
 
 ## 6. Historis

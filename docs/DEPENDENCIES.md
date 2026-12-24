@@ -41,7 +41,6 @@ akhir dokumen bersifat mesin-terbaca: `tool/check_docs.dart` membandingkannya de
 | `go_router` | `^18.1.3` | navigasi | guard murni `resolveRedirect` |
 | `google_fonts` | `^9.0.0` | Fraunces + Plus Jakarta Sans | fetch runtime (lihat PRIVACY) |
 | `flutter_animate` | `^4.5.2` | animasi deklaratif | |
-| `flutter_svg` | `^2.3.2` | aset SVG | |
 | `gpt_markdown` | `^1.4.1` | render markdown jawaban | |
 | `record` | `^7.1.2` | rekam WAV 16 kHz | `record_linux 2.1.x` mendukung stream, app tetap memakai file WAV |
 | `flutter_pcm_sound` | `^3.3.3` | playback PCM | |
@@ -71,7 +70,8 @@ Tidak ada `dependency_overrides` (aturan CI).
 | Sebelum | Sekarang | Alasan |
 | --- | --- | --- |
 | `flutter_gemma`, `flutter_gemma_litertlm`, `flutter_gemma_mediapipe`, `flutter_gemma_speech` | `flutter_edge_ai*` | paket lama discontinued |
-| `cupertino_icons` | — | tidak dipakai (Material + ikon SVG) |
+| `cupertino_icons` | — | tidak dipakai (Material icons) |
+| `flutter_svg` | — | tidak dipakai (`ResonanceMark` memakai `CustomPainter`) |
 | `lottie` | — | tidak ada aset animasi |
 | `uuid` | — | tidak dipakai (id ObjectBox) |
 | `dependency_overrides: record_platform_interface 1.0.2` | — | `record 7.1.x` + `record_linux 2.1.x` sudah saling cocok |
@@ -138,7 +138,6 @@ dependencies:
   go_router: ^18.1.3
   google_fonts: ^9.0.0
   flutter_animate: ^4.5.2
-  flutter_svg: ^2.3.2
   gpt_markdown: ^1.4.1
   record: ^7.1.2
   flutter_pcm_sound: ^3.3.3

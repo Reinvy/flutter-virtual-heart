@@ -25,12 +25,13 @@ Catatan:
   sebagian plugin (`flutter_pcm_sound`) masih mengunci `compileSdkVersion 33`, sementara
   dependency androidx-nya menuntut 34+ sehingga `checkAarMetadata` gagal.
 - Permission di `AndroidManifest.xml`: `INTERNET`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`,
-  `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`, Bluetooth
-  (`BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT`), `FOREGROUND_SERVICE`,
+  `SCHEDULE_EXACT_ALARM` (`maxSdkVersion="32"`), `RECEIVE_BOOT_COMPLETED`, Bluetooth
+  (`BLUETOOTH` `maxSdkVersion="30"`, `BLUETOOTH_CONNECT`), `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_DATA_SYNC`. WorkManager `SystemForegroundService` di-override ke
   `dataSync` untuk unduhan model besar.
-- `AndroidManifest.xml` menetapkan `android:allowBackup="false"` untuk keamanan
-  `flutter_secure_storage` (mencegah kegagalan dekripsi Keystore setelah Android Auto Backup).
+- `AndroidManifest.xml` menetapkan `android:allowBackup="false"` dan
+  `android:fullBackupContent="false"` untuk keamanan `flutter_secure_storage` dan data lokal
+  ObjectBox (mencegah data & keystore ter-backup otomatis ke cloud).
 - Pemutaran audio Cloud TTS memakai `audioplayers` (`DeviceFileSource` dari file temp) dengan
   cleanup otomatis setelah selesai atau dibatalkan.
 - Penyimpanan model lokal: direktori aplikasi milik `flutter_edge_ai` (bukan `assets/`), diunduh dari
@@ -43,8 +44,11 @@ Catatan:
 
 - Deployment target **16.0** pada tiga konfigurasi Runner (`project.pbxproj`).
 - `ios/Podfile`: `platform :ios, '16.0'`, `use_frameworks! :linkage => :static`.
-- `ios/Runner/Runner.entitlements`: `extended-virtual-addressing`, `increased-memory-limit`,
-  `increased-debugging-memory-limit`; dirujuk lewat `CODE_SIGN_ENTITLEMENTS` di tiga konfigurasi.
+- `ios/Runner/Runner.entitlements`: `extended-virtual-addressing`, `increased-memory-limit`
+  (`increased-debugging-memory-limit` dihapus dari entitlements bersama agar aman untuk release);
+  dirujuk lewat `CODE_SIGN_ENTITLEMENTS` di tiga konfigurasi.
+- `ios/Runner/AppDelegate.swift`: mendaftarkan `UNUserNotificationCenter.current().delegate = self`
+  untuk presentasi & tap notifikasi iOS.
 - `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription` sudah ada.
 - `flutter_secure_storage` memakai Keychain iOS dengan `KeychainAccessibility.first_unlock_this_device`.
 - Plugin dapat memakai Swift Package Manager (Flutter) atau CocoaPods; keduanya butuh Xcode.
@@ -55,7 +59,8 @@ Catatan:
 
 - `MACOSX_DEPLOYMENT_TARGET = 14.0` (tiga konfigurasi).
 - Entitlements (`DebugProfile.entitlements`, `Release.entitlements`): sandbox,
-  `network.client`, `device.audio-input` (+ `network.server`/`allow-jit` di debug).
+  `network.client`, `device.audio-input`, `files.user-selected.read-write` (+ `network.server`/
+  `allow-jit` di debug).
 - `flutter_secure_storage` memakai `MacOsOptions(usesDataProtectionKeychain: false)` agar build
   lokal tanpa provisioning profile berbayar tidak gagal dengan kode Keychain `-34018`.
 - `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`.

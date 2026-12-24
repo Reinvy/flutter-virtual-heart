@@ -47,9 +47,10 @@ app.*.map.json
 # FVM Version Cache
 .fvm/
 
-# Gradle/Kotlin tooling caches
+# Gradle/Kotlin tooling caches & generated build outputs
 android/.kotlin/
 android/.gradle/
+android/build/
 
 # ObjectBox native library (diunduh oleh install.sh, dipakai test lokal)
 /lib/libobjectbox.*

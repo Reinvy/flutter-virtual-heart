@@ -1,4 +1,5 @@
 // HTTP client decorator — kompatibilitas OpenAI-compat, header tambahan, & pembatalan kooperatif.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:genkit/genkit.dart';
@@ -67,9 +68,11 @@ class CompatHttpClient extends http.BaseClient {
     if (response == null || token.isCancelled) {
       // Pastikan future asli tidak menyisakan uncaught async error jika gagal
       // belakangan, dan drain stream bila sudah telanjur datang.
-      responseFuture.then(
-        (res) => res.stream.drain<void>().catchError((_) {}),
-        onError: (_) {},
+      unawaited(
+        responseFuture.then(
+          (res) => res.stream.drain<void>().catchError((_) {}),
+          onError: (_) {},
+        ),
       );
       token.throwIfCancelled();
       throw CancelledException(token: token);

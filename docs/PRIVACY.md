@@ -58,7 +58,7 @@ Tidak ada akun, tidak ada sinkronisasi cloud, dan tidak ada backend/server aplik
 | --- | --- | --- |
 | Mikrofon (`RECORD_AUDIO`) | STT on-device, STT Cloud (rekam WAV sementara), & dikte sistem | hanya saat fitur suara dipakai |
 | Notifikasi (`POST_NOTIFICATIONS`) | morning message & check-in | opsional |
-| Exact alarm (`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`) | jadwal notifikasi tepat waktu; bila ditolak, jadwal jatuh ke mode inexact | opsional |
+| Exact alarm (`SCHEDULE_EXACT_ALARM` ≤ API 32) | jadwal notifikasi tepat waktu pada Android lama; pada Android 13+ memakai mode inexact | opsional |
 | Bluetooth | headset mikrofon | opsional |
 | Boot completed | memulihkan jadwal notifikasi setelah reboot | opsional |
 

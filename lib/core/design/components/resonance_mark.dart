@@ -85,7 +85,7 @@ class _ResonanceMarkState extends State<ResonanceMark>
       ),
     );
 
-    Widget content = Stack(
+    final Widget content = Stack(
       alignment: Alignment.center,
       children: [
         if (_motionOk)

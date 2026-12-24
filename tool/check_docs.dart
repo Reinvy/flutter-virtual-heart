@@ -41,6 +41,7 @@ const _removedPackages = [
   'flutter_gemma_litertlm',
   'flutter_gemma_mediapipe',
   'flutter_gemma_speech',
+  'flutter_svg',
   'lottie',
   'uuid',
   'cupertino_icons',

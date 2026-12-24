@@ -117,7 +117,8 @@ class NotificationsSection extends ConsumerWidget {
           trailing: Switch.adaptive(
             value: settings.notificationMorningEnabled,
             onChanged: (v) async {
-              HapticFeedback.selectionClick();
+              await HapticFeedback.selectionClick();
+              if (!context.mounted) return;
               await _toggle(
                 context,
                 ref,
@@ -143,7 +144,8 @@ class NotificationsSection extends ConsumerWidget {
           trailing: Switch.adaptive(
             value: settings.notificationCheckinEnabled,
             onChanged: (v) async {
-              HapticFeedback.selectionClick();
+              await HapticFeedback.selectionClick();
+              if (!context.mounted) return;
               await _toggle(
                 context,
                 ref,

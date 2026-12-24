@@ -81,7 +81,8 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
 
   Future<void> _save() async {
     if (_isSaving || !(_formKey.currentState?.validate() ?? false)) return;
-    HapticFeedback.mediumImpact();
+    await HapticFeedback.mediumImpact();
+    if (!mounted) return;
     setState(() => _isSaving = true);
 
     try {

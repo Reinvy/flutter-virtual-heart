@@ -16,6 +16,12 @@ abstract final class SecretKeys {
   static const String openaiTts = '${speechPrefix}openai_tts';
   static const String openaiStt = '${speechPrefix}openai_stt';
   static const String googleSpeech = '${speechPrefix}google';
+  static const List<String> knownSpeechKeys = [
+    elevenLabs,
+    openaiTts,
+    openaiStt,
+    googleSpeech,
+  ];
 }
 
 /// Kontrak penyimpanan rahasia (API key) yang bisa diganti saat pengujian.
@@ -23,7 +29,7 @@ abstract class SecretStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
-  Future<void> deleteAllByokSecrets();
+  Future<void> deleteAllByokSecrets({Iterable<String> knownKeys = const []});
 
   Future<bool> hasValue(String key) async {
     final value = await read(key);
@@ -35,6 +41,8 @@ abstract class SecretStore {
 ///
 /// - Android: `AndroidOptions(migrateOnAlgorithmChange: true)` memakai
 ///   AES-GCM + Android KeyStore modern (v11).
+/// - iOS: `IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device)`
+///   agar key tidak pernah ikut pindah ke backup/perangkat lain.
 /// - macOS: `MacOsOptions(usesDataProtectionKeychain: false)` agar tetap
 ///   bekerja pada build lokal tanpa provisioning profile Keychain Sharing.
 class SecureSecretStore extends SecretStore {
@@ -43,6 +51,9 @@ class SecureSecretStore extends SecretStore {
           storage ??
           const FlutterSecureStorage(
             aOptions: AndroidOptions(migrateOnAlgorithmChange: true),
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
             mOptions: MacOsOptions(usesDataProtectionKeychain: false),
           );
 
@@ -67,7 +78,12 @@ class SecureSecretStore extends SecretStore {
       await delete(key);
       return;
     }
-    await _storage.write(key: key, value: trimmed);
+    try {
+      await _storage.write(key: key, value: trimmed);
+    } catch (e, st) {
+      AppLogger.error('Secure storage write failed for key=$key', e, st);
+      rethrow;
+    }
   }
 
   @override
@@ -80,17 +96,26 @@ class SecureSecretStore extends SecretStore {
   }
 
   @override
-  Future<void> deleteAllByokSecrets() async {
+  Future<void> deleteAllByokSecrets({
+    Iterable<String> knownKeys = const [],
+  }) async {
+    final keysToDelete = <String>{
+      ...SecretKeys.knownSpeechKeys,
+      ...knownKeys,
+    };
     try {
       final all = await _storage.readAll();
       for (final key in all.keys) {
         if (key.startsWith(SecretKeys.llmPrefix) ||
             key.startsWith(SecretKeys.speechPrefix)) {
-          await delete(key);
+          keysToDelete.add(key);
         }
       }
     } catch (e) {
-      AppLogger.warn('Secure storage BYOK wipe failed', e);
+      AppLogger.warn('Secure storage readAll failed; falling back to known keys', e);
+    }
+    for (final key in keysToDelete) {
+      await delete(key);
     }
   }
 }
@@ -127,11 +152,15 @@ class InMemorySecretStore extends SecretStore {
   }
 
   @override
-  Future<void> deleteAllByokSecrets() async {
+  Future<void> deleteAllByokSecrets({
+    Iterable<String> knownKeys = const [],
+  }) async {
+    final explicit = knownKeys.toSet();
     _data.removeWhere(
       (key, _) =>
           key.startsWith(SecretKeys.llmPrefix) ||
-          key.startsWith(SecretKeys.speechPrefix),
+          key.startsWith(SecretKeys.speechPrefix) ||
+          explicit.contains(key),
     );
   }
 }
