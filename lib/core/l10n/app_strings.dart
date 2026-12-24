@@ -435,6 +435,123 @@ abstract class AppStrings {
   // ── Isi notifikasi (FR-15) ──────────────────────────────────────────────
   List<String> get morningMessages;
   List<String> get checkinMessages;
+
+  // ── Katalog model lokal & speech (terlokalisasi) ────────────────────────
+  String modelDescription(String modelId);
+  String modelRamHint(int minRamGb);
+  String get modelLocalActiveTitle;
+  String get modelContinueToHub;
+  String get modelImportingTitle;
+  String get modelCopyingFile;
+  String get modelActivating;
+  String get modelCancelDownloadTitle;
+  String get modelCancelDownloadBody;
+  String get modelCancelDownloadConfirm;
+  String get modelHfTokenSaved;
+  String get modelHfTokenClear;
+  String get modelHfTokenGatedPrompt;
+  String get modelShowSecret;
+  String get modelHideSecret;
+  String get modelStorageSummaryTitle;
+  String modelStorageUsed(String sizeLabel, int fileCount);
+  String get modelStorageCleanOrphans;
+  String get modelStorageCleaned;
+  String get modelTypeSuggested;
+  String get modelSwitchToLocal;
+  String get modelInstalledBadge;
+
+  String speechModelDescription(String modelId);
+  String get speechMoonshineNote;
+  String get speechDownloadCancel;
+  String get speechDownloadFailed;
+  String get speechClearSavedKey;
+  String get speechKeyCleared;
+  String get speechVoiceStyleWarm;
+  String get speechVoiceStyleGentle;
+  String get speechVoiceStyleWarmMale;
+  String get speechVoiceStyleCalmMale;
+  String get speechVoiceStyleExpressive;
+
+  // ── Avatar aksesibilitas & Age Gate ─────────────────────────────────────
+  String avatarLabel(String avatarId);
+  String get ageGateIosCloseHint;
+  String get ageGateBadgeSemantics;
+  String get splashLoadingSemantics;
+
+  // ── Hub kontekstual ─────────────────────────────────────────────────────
+  String hubGreetingMorning(String nickname);
+  String hubGreetingAfternoon(String nickname);
+  String hubGreetingEvening(String nickname);
+  String hubGreetingNight(String nickname);
+  String hubLastChatted(String relativeTime);
+  String get hubShuffleStarters;
+  String get hubEngineError;
+  List<String> hubContextualStarters({
+    required int hour,
+    required String moodName,
+    String? hobbyLabel,
+  });
+
+  // ── Chat UX lanjutan ────────────────────────────────────────────────────
+  String get chatCopy;
+  String get chatCopied;
+  String get chatDeleteMessage;
+  String get chatDeleteMessageTitle;
+  String get chatDeleteMessageBody;
+  String get chatRegenerate;
+  String get chatScrollToBottom;
+  String get chatVoiceBadge;
+  String get chatSafetyNoticeBadge;
+  String get chatRecordingLabel;
+  String get chatRecordingCancel;
+  String get chatReplaceDraftTitle;
+  String get chatReplaceDraftBody;
+  String get chatReplaceDraftConfirm;
+  String get chatLinkCopied;
+
+  // ── Memory UX lanjutan ──────────────────────────────────────────────────
+  String get memoryFilterAll;
+  String get memoryAddTitle;
+  String get memoryEditTitle;
+  String get memoryFieldKey;
+  String get memoryFieldKeyHint;
+  String get memoryFieldValue;
+  String get memoryFieldValueHint;
+  String get memoryFieldCategory;
+  String get memoryFieldRequired;
+  String get memorySaveAction;
+  String get memorySavedSnack;
+  String get memoryDetailTitle;
+  String get memoryDetailSource;
+  String get memoryDetailCreated;
+  String get memoryDetailLastUsed;
+  String get memoryDetailEdit;
+  String get memoryDeletedUndo;
+  String get memoryUndoAction;
+  String get memoryResetAllDone;
+  String memoryCapacityLabel(int count, int max);
+
+  // ── Cloud BYOK / Speech tambahan ────────────────────────────────────────
+  String get cloudSearchModelsHint;
+  String get cloudPickModelTitle;
+  String get cloudInvalidJsonHeaders;
+  String get cloudThinkingBudgetMinError;
+  String get cloudInvalidNumberError;
+  String get cloudSecretSaveFailed;
+  String get cloudTemperatureAuto;
+  String get settingsLanguageMixedNote;
+
+  // ── Notifikasi lokal & channel ──────────────────────────────────────────
+  String get notifChannelMorningName;
+  String get notifChannelMorningDesc;
+  String get notifChannelCheckinName;
+  String get notifChannelCheckinDesc;
+  String get notifChannelSpecialName;
+  String get notifChannelSpecialDesc;
+  String morningMessageFor(String nickname, int index);
+
+  // ── Kebijakan Privasi terstruktur ───────────────────────────────────────
+  List<({String title, String body})> get privacySections;
 }
 
 /// Implementasi Bahasa Indonesia (default).
@@ -455,7 +572,7 @@ class IndonesianStrings extends AppStrings {
   @override
   String get navMemory => 'Memori';
   @override
-  String get navSettings => 'Setelan';
+  String get navSettings => 'Pengaturan';
   @override
   String get exitBackAgainPrompt => 'Tekan sekali lagi untuk keluar';
 
@@ -471,7 +588,7 @@ class IndonesianStrings extends AppStrings {
   String get ageGateDecline => 'Tidak, keluar dari aplikasi';
   @override
   String get ageGateTerms =>
-      'Dengan melanjutkan, kamu menyetujui Kebijakan Privasi VirtualHeart.';
+      'Dengan melanjutkan, Anda menyetujui Kebijakan Privasi VirtualHeart.';
   @override
   String get ageGatePrivacyLink => 'Baca Kebijakan Privasi';
   @override
@@ -493,8 +610,8 @@ class IndonesianStrings extends AppStrings {
   String get onboardingPage2Title => 'Cerdas & Privat';
   @override
   String get onboardingPage2Body =>
-      'AI kami berjalan sepenuhnya di perangkatmu. Chat, memori, dan persona '
-      'tidak pernah dikirim ke server. Hanya unduhan model dan font yang memakai jaringan.';
+      'Mode lokal berjalan sepenuhnya di perangkatmu. Chat, memori, dan persona '
+      'tidak dikirim ke server mana pun — jaringan hanya dipakai untuk unduhan model atau Cloud BYOK opsional.';
   @override
   String get onboardingPage3Title => 'Sesuaikan Semuanya';
   @override
@@ -515,9 +632,9 @@ class IndonesianStrings extends AppStrings {
   @override
   String get personaCreateTitle => 'Buat Persona';
   @override
-  String get personaCreateSubtitle => 'Temui pendamping virtualmu 💕';
+  String get personaCreateSubtitle => 'Kenali pendamping virtualmu';
   @override
-  String get personaGenderQuestion => 'Aku ingin teman yang...';
+  String get personaGenderQuestion => 'Pilih pendamping virtualmu';
   @override
   String get personaGenderGirlfriend => 'Perempuan';
   @override
@@ -525,7 +642,7 @@ class IndonesianStrings extends AppStrings {
   @override
   String get personaChooseAppearance => 'Pilih penampilan';
   @override
-  String get personaPartnerName => 'Nama pasanganku';
+  String get personaPartnerName => 'Nama pendamping';
   @override
   String get personaNameHint => 'Cth: Luna, Arya...';
   @override
@@ -542,13 +659,13 @@ class IndonesianStrings extends AppStrings {
   String get personaHobbiesHint =>
       'Pilih beberapa agar percakapan lebih personal';
   @override
-  String get personaNickname => 'Panggilan darinya untukku';
+  String get personaNickname => 'Panggilan untukmu';
   @override
   String get personaNicknameHint => 'Cth: Sayang, Beb, Cinta...';
   @override
   String get personaNicknameEmpty => 'Panggilan tidak boleh kosong';
   @override
-  String get personaSave => 'Berkenalan Lebih Dekat 💕';
+  String get personaSave => 'Simpan & Lanjutkan';
   @override
   String get personaPersonalityGentle => 'Lemah Lembut';
   @override
@@ -591,7 +708,7 @@ class IndonesianStrings extends AppStrings {
   String get modelLoadingTitle => 'Memuat AI';
   @override
   String get modelLoadingBody =>
-      'Menyiapkan otak pasangan virtualmu...\nIni bisa memakan waktu 1–2 menit.';
+      'Menyiapkan mesin AI lokal di perangkatmu...\nIni bisa memakan waktu 1–2 menit.';
   @override
   String get modelErrorTitle => 'Ups, Terjadi Kesalahan';
   @override
@@ -604,7 +721,7 @@ class IndonesianStrings extends AppStrings {
   String get modelChooseTitle => 'Pilih Model AI';
   @override
   String get modelChooseSubtitle =>
-      'Unduh model dari internet, atau upload file model dari penyimpananmu. '
+      'Unduh model dari HuggingFace, atau impor file model lokal dari penyimpananmu. '
       'Semua proses tetap berjalan di perangkat.';
   @override
   String get modelAvailable => 'Model Tersedia';
@@ -613,7 +730,7 @@ class IndonesianStrings extends AppStrings {
   @override
   String get modelDownloading => 'Mengunduh...';
   @override
-  String get modelUploadFile => 'Upload dari File';
+  String get modelUploadFile => 'Impor dari File';
   @override
   String get modelHfTokenHint => 'HuggingFace Token (opsional)';
   @override
@@ -943,7 +1060,7 @@ class IndonesianStrings extends AppStrings {
       'Pengenalan suara tidak tersedia di perangkat ini';
   @override
   String get chatTtsUnavailable =>
-      'Model suara belum tersedia. Cek layar model di pengaturan.';
+      'Suara belum tersedia. Periksa pengaturan di Pengaturan → Suara.';
   @override
   String get chatFallbackName => 'Sayang';
   @override
@@ -1001,7 +1118,7 @@ class IndonesianStrings extends AppStrings {
       'percakapan baru.';
   @override
   String get chatModelUnavailable =>
-      'Model AI belum siap. Buka Pengaturan → Model untuk memasang model lokal atau mengaktifkan profil Cloud BYOK.';
+      'Model AI belum siap. Buka Pengaturan → Model AI untuk memasang model lokal atau mengaktifkan profil Cloud BYOK.';
   @override
   String get chatAuthError =>
       'API key ditolak oleh provider (401/403). Periksa API key di pengaturan Cloud BYOK.';
@@ -1087,7 +1204,7 @@ class IndonesianStrings extends AppStrings {
   @override
   String get settingsAppearance => 'Tampilan';
   @override
-  String get settingsLanguage => 'Bahasa AI';
+  String get settingsLanguage => 'Bahasa Aplikasi & AI';
   @override
   String get settingsVoice => 'Suara';
   @override
@@ -1123,7 +1240,8 @@ class IndonesianStrings extends AppStrings {
   @override
   String get settingsThemeBotanicalDesc => 'Kapur & pinus';
   @override
-  String get settingsAiLanguageDesc => 'Bahasa yang digunakan AI saat menjawab';
+  String get settingsAiLanguageDesc =>
+      'Mengatur bahasa antarmuka, suara, dan balasan AI';
   @override
   String get settingsLanguageIndonesian => 'Indonesia';
   @override
@@ -1294,10 +1412,10 @@ class IndonesianStrings extends AppStrings {
   String get privacyPolicy =>
       'VirtualHeart menyimpan percakapan, memori, persona, mood, dan pengaturan secara lokal di '
       'perangkat ini. Tidak ada akun, server aplikasi VirtualHeart, analitik, atau telemetri. '
-      'Jaringan hanya dipakai untuk mengunduh model lokal dari HuggingFace, memuat font Google '
-      'Fonts, serta — secara opsional bila kamu mengaktifkan mode Cloud BYOK atau suara Cloud '
-      '(Google, Anthropic-compatible, OpenAI-compatible, ElevenLabs) — mengirim prompt, pesan, '
-      'atau audio langsung dari perangkat ke endpoint provider yang kamu konfigurasi sendiri. '
+      'Seluruh font dibundel lokal di aplikasi. Jaringan hanya dipakai untuk mengunduh model lokal '
+      'dari HuggingFace serta — secara opsional bila kamu mengaktifkan mode Cloud BYOK atau suara '
+      'Cloud (Google, Anthropic-compatible, OpenAI-compatible, ElevenLabs) — mengirim prompt, '
+      'pesan, atau audio langsung dari perangkat ke endpoint provider yang kamu konfigurasi sendiri. '
       'Saat memakai mode Lokal sepenuhnya, isi percakapan, memori, persona, dan mood tidak pernah '
       'dikirim ke mana pun. Seluruh API key BYOK disimpan terenkripsi di penyimpanan aman OS dan '
       'tidak pernah disertakan pada ekspor chat. Mikrofon hanya dipakai saat kamu memakai fitur '
@@ -1326,24 +1444,24 @@ class IndonesianStrings extends AppStrings {
   String get commonClose => 'Tutup';
 
   @override
-  String get hubSectionStatus => 'STATUS PENDAMPING';
+  String get hubSectionStatus => 'Status Pendamping';
   @override
   String get hubOpenChat => 'Buka Obrolan';
   @override
   String get hubViewProfile => 'Lihat Profil';
   @override
-  String get hubStartersTitle => 'MULAI PERCAKAPAN';
+  String get hubStartersTitle => 'Mulai Percakapan';
   @override
   String get hubStarter1 =>
-      'Ceritakan harimu hari ini, apakah ada hal kecil yang menyenangkan?';
+      'Ceritakan harimu, apakah ada hal kecil yang menyenangkan?';
   @override
   String get hubStarter2 =>
       'Apa satu hal tentang diriku yang paling ingin kamu ingat?';
   @override
   String get hubStarter3 =>
-      'Beri aku satu pertanyaan refleksi malam yang tenang.';
+      'Beri aku satu pertanyaan refleksi yang menenangkan.';
   @override
-  String get hubMemorySnapshot => 'MEMORI TERKINI';
+  String get hubMemorySnapshot => 'Memori Terkini';
   @override
   String hubMemoryCount(int count) => '$count kenangan tersimpan';
   @override
@@ -1351,7 +1469,7 @@ class IndonesianStrings extends AppStrings {
   @override
   String get hubViewAll => 'Lihat Semua';
   @override
-  String get hubEngineTitle => 'MESIN LOKAL';
+  String get hubEngineTitle => 'Mesin Lokal';
   @override
   String get hubEngineReady => 'Siap di perangkat';
 
@@ -1380,6 +1498,337 @@ class IndonesianStrings extends AppStrings {
       'Tautan ini tidak mengarah ke layar yang valid.';
   @override
   String get routeGoHome => 'Kembali ke Awal';
+
+  @override
+  String modelDescription(String modelId) => switch (modelId) {
+    'qwen2.5-1.5b' =>
+      'Multibahasa (ID & EN), kuat & seimbang. Pilihan terbaik untuk sebagian besar perangkat.',
+    'qwen2.5-0.5b' =>
+      'Ringan & cepat untuk perangkat dengan RAM terbatas.',
+    'smollm-135m' =>
+      'Paling kecil & hemat ruang, cocok untuk uji cepat atau RAM rendah.',
+    'deepseek-r1-1.5b' =>
+      'Model penalaran reflektif dengan jawaban mendalam.',
+    'gemma3-1b' =>
+      'Model generasi baru dari Google (perlu token HuggingFace).',
+    _ => 'Model AI lokal di perangkat.',
+  };
+
+  @override
+  String modelRamHint(int minRamGb) => 'RAM ≥ $minRamGb GB';
+  @override
+  String get modelLocalActiveTitle => 'Model Lokal Kustom Aktif';
+  @override
+  String get modelContinueToHub => 'Lanjut ke Beranda';
+  @override
+  String get modelImportingTitle => 'Mengimpor file model...';
+  @override
+  String get modelCopyingFile => 'Menyalin file model ke penyimpanan aplikasi...';
+  @override
+  String get modelActivating => 'Mengaktifkan mesin AI lokal...';
+  @override
+  String get modelCancelDownloadTitle => 'Batalkan unduhan?';
+  @override
+  String get modelCancelDownloadBody =>
+      'Unduhan model yang sedang berjalan akan dihentikan.';
+  @override
+  String get modelCancelDownloadConfirm => 'Batalkan Unduhan';
+  @override
+  String get modelHfTokenSaved => 'Token tersimpan di perangkat';
+  @override
+  String get modelHfTokenClear => 'Hapus token';
+  @override
+  String get modelHfTokenGatedPrompt =>
+      'Model ini memerlukan token HuggingFace di bawah sebelum diunduh.';
+  @override
+  String get modelShowSecret => 'Tampilkan kunci';
+  @override
+  String get modelHideSecret => 'Sembunyikan kunci';
+  @override
+  String get modelStorageSummaryTitle => 'Penyimpanan Model Lokal';
+  @override
+  String modelStorageUsed(String sizeLabel, int fileCount) =>
+      '$sizeLabel terpakai ($fileCount file)';
+  @override
+  String get modelStorageCleanOrphans => 'Bersihkan file sisa';
+  @override
+  String get modelStorageCleaned => 'File sisa berhasil dibersihkan.';
+  @override
+  String get modelTypeSuggested => 'Disarankan';
+  @override
+  String get modelSwitchToLocal => 'Aktifkan Mode Lokal';
+  @override
+  String get modelInstalledBadge => 'Terpasang';
+
+  @override
+  String speechModelDescription(String modelId) => switch (modelId) {
+    'inflect' => 'Ringan & cepat (Bahasa Inggris). Pilihan default.',
+    'matcha' => 'Suara lebih alami & hangat (Bahasa Inggris).',
+    'qwen3' =>
+      'Multibahasa 10 bahasa (EN/ZH/JA/KO/DE/FR/ES/PT/IT/RU — belum mendukung ID).',
+    'moonshine' =>
+      'Rekaman suara cepat on-device (Bahasa Inggris, maks. 5 detik per klip).',
+    _ => 'Model suara on-device.',
+  };
+
+  @override
+  String get speechMoonshineNote =>
+      'Moonshine mendukung klip hingga 5 detik (Bahasa Inggris). Untuk Bahasa Indonesia gunakan Dikte Sistem atau STT Cloud.';
+  @override
+  String get speechDownloadCancel => 'Batal';
+  @override
+  String get speechDownloadFailed =>
+      'Gagal mengunduh model suara. Periksa koneksi internet lalu coba lagi.';
+  @override
+  String get speechClearSavedKey => 'Hapus API key tersimpan';
+  @override
+  String get speechKeyCleared => 'API key tersimpan dihapus.';
+  @override
+  String get speechVoiceStyleWarm => 'Hangat & lembut (P)';
+  @override
+  String get speechVoiceStyleGentle => 'Halus & tenang (P)';
+  @override
+  String get speechVoiceStyleWarmMale => 'Hangat & stabil (L)';
+  @override
+  String get speechVoiceStyleCalmMale => 'Tenang & mantap (L)';
+  @override
+  String get speechVoiceStyleExpressive => 'Ekspresif & ceria (P)';
+
+  @override
+  String avatarLabel(String avatarId) => switch (avatarId) {
+    'gf_1' => 'Avatar bunga sakura',
+    'gf_2' => 'Avatar hati hangat',
+    'gf_3' => 'Avatar bintang berkilau',
+    'gf_4' => 'Avatar bulan sabit',
+    'gf_5' => 'Avatar daun tenang',
+    'gf_6' => 'Avatar sinar mentari',
+    'bf_1' => 'Avatar perisai malam',
+    'bf_2' => 'Avatar kompas penjelajah',
+    'bf_3' => 'Avatar gunung kokoh',
+    'bf_4' => 'Avatar bintang utara',
+    'bf_5' => 'Avatar secangkir kopi',
+    'bf_6' => 'Avatar nada musik',
+    _ => 'Avatar persona',
+  };
+
+  @override
+  String get ageGateIosCloseHint =>
+      'Anda tidak dapat melanjutkan. Silakan tutup aplikasi ini secara manual.';
+  @override
+  String get ageGateBadgeSemantics => 'Khusus usia 13 tahun ke atas';
+  @override
+  String get splashLoadingSemantics => 'Memuat aplikasi VirtualHeart';
+
+  @override
+  String hubGreetingMorning(String nickname) => 'Selamat pagi, $nickname';
+  @override
+  String hubGreetingAfternoon(String nickname) => 'Selamat siang, $nickname';
+  @override
+  String hubGreetingEvening(String nickname) => 'Selamat sore, $nickname';
+  @override
+  String hubGreetingNight(String nickname) => 'Selamat malam, $nickname';
+  @override
+  String hubLastChatted(String relativeTime) => 'Terakhir ngobrol $relativeTime';
+  @override
+  String get hubShuffleStarters => 'Ganti ide obrolan';
+  @override
+  String get hubEngineError => 'Perlu perhatian — ketuk untuk cek';
+
+  @override
+  List<String> hubContextualStarters({
+    required int hour,
+    required String moodName,
+    String? hobbyLabel,
+  }) {
+    final timeStarter = switch (hour) {
+      >= 5 && < 11 =>
+        'Apa satu hal kecil yang ingin kita nikmati pagi ini?',
+      >= 11 && < 15 =>
+        'Bagaimana progres harimu sejauh ini? Sudah sempat istirahat?',
+      >= 15 && < 19 =>
+        'Sore ini terasa bagaimana? Ada cerita menarik hari ini?',
+      _ => 'Beri aku satu pertanyaan refleksi malam yang tenang.',
+    };
+    final moodStarter = switch (moodName) {
+      'longing' => 'Aku baru sempat buka lagi — apa yang paling kamu rindukan?',
+      'sad' => 'Boleh cerita pelan-pelan? Aku mau dengar dan menenangkanmu.',
+      'playful' => 'Ayo main tebak-tebakan ringan atau cerita hal paling lucu hari ini!',
+      'excited' => 'Ceritakan sesuatu yang bikin kamu paling antusias akhir-akhir ini!',
+      _ => 'Ceritakan momen kecil hari ini yang paling membuatmu tersenyum.',
+    };
+    final hobbyStarter = hobbyLabel != null && hobbyLabel.isNotEmpty
+        ? 'Kalau kita punya waktu luang untuk $hobbyLabel bareng, kamu mau mulai dari mana?'
+        : 'Apa satu hal tentang diriku yang paling ingin kamu ingat?';
+    return [
+      timeStarter,
+      moodStarter,
+      hobbyStarter,
+      'Kalau akhir pekan ini bebas rencana, kita enaknya melakukan apa?',
+      'Beri aku satu pujian hangat untuk menyemangati hariku.',
+      'Menurutmu kebiasaan kecil apa yang bisa bikin hariku lebih tenang?',
+    ];
+  }
+
+  @override
+  String get chatCopy => 'Salin teks';
+  @override
+  String get chatCopied => 'Pesan disalin.';
+  @override
+  String get chatDeleteMessage => 'Hapus pesan';
+  @override
+  String get chatDeleteMessageTitle => 'Hapus pesan ini?';
+  @override
+  String get chatDeleteMessageBody =>
+      'Pesan ini akan dihapus dari riwayat obrolan secara permanen.';
+  @override
+  String get chatRegenerate => 'Buat ulang jawaban';
+  @override
+  String get chatScrollToBottom => 'Ke pesan terbaru';
+  @override
+  String get chatVoiceBadge => 'Pesan suara';
+  @override
+  String get chatSafetyNoticeBadge => 'Catatan keamanan';
+  @override
+  String get chatRecordingLabel => 'Mendengarkan...';
+  @override
+  String get chatRecordingCancel => 'Batal';
+  @override
+  String get chatReplaceDraftTitle => 'Ganti teks yang sedang diketik?';
+  @override
+  String get chatReplaceDraftBody =>
+      'Kolom pesan sudah berisi teks. Ganti dengan ide obrolan yang dipilih?';
+  @override
+  String get chatReplaceDraftConfirm => 'Ganti Teks';
+  @override
+  String get chatLinkCopied => 'Tautan disalin.';
+
+  @override
+  String get memoryFilterAll => 'Semua';
+  @override
+  String get memoryAddTitle => 'Tambah Kenangan';
+  @override
+  String get memoryEditTitle => 'Edit Kenangan';
+  @override
+  String get memoryFieldKey => 'Topik / Label';
+  @override
+  String get memoryFieldKeyHint => 'Cth: Minuman favorit, Ulang tahun...';
+  @override
+  String get memoryFieldValue => 'Detail';
+  @override
+  String get memoryFieldValueHint => 'Cth: Matcha latte hangat tanpa gula';
+  @override
+  String get memoryFieldCategory => 'Kategori';
+  @override
+  String get memoryFieldRequired => 'Bagian ini wajib diisi';
+  @override
+  String get memorySaveAction => 'Simpan Kenangan';
+  @override
+  String get memorySavedSnack => 'Kenangan disimpan.';
+  @override
+  String get memoryDetailTitle => 'Detail Kenangan';
+  @override
+  String get memoryDetailSource => 'Sumber percakapan';
+  @override
+  String get memoryDetailCreated => 'Dicatat';
+  @override
+  String get memoryDetailLastUsed => 'Terakhir dipakai';
+  @override
+  String get memoryDetailEdit => 'Edit';
+  @override
+  String get memoryDeletedUndo => 'Kenangan dihapus.';
+  @override
+  String get memoryUndoAction => 'Urungkan';
+  @override
+  String get memoryResetAllDone => 'Semua kenangan telah dihapus.';
+  @override
+  String memoryCapacityLabel(int count, int max) => '$count / $max';
+
+  @override
+  String get cloudSearchModelsHint => 'Cari ID model...';
+  @override
+  String get cloudPickModelTitle => 'Pilih Model dari Server';
+  @override
+  String get cloudInvalidJsonHeaders =>
+      'Header kustom harus berupa objek JSON valid (contoh: {"X-Title": "App"}).';
+  @override
+  String get cloudThinkingBudgetMinError =>
+      'Thinking budget minimal 1024 token untuk Anthropic.';
+  @override
+  String get cloudInvalidNumberError => 'Masukkan angka bulat yang valid.';
+  @override
+  String get cloudSecretSaveFailed =>
+      'Gagal menyimpan API key di penyimpanan aman OS. Coba lagi.';
+  @override
+  String get cloudTemperatureAuto => 'Otomatis';
+  @override
+  String get settingsLanguageMixedNote =>
+      'Mode Campuran memakai antarmuka Indonesia dan AI menyesuaikan bahasa pesanmu.';
+
+  @override
+  String get notifChannelMorningName => 'Pesan Pagi';
+  @override
+  String get notifChannelMorningDesc =>
+      'Sapaan pagi harian dari pendamping virtualmu';
+  @override
+  String get notifChannelCheckinName => 'Pengingat Sapaan';
+  @override
+  String get notifChannelCheckinDesc =>
+      'Pengingat hangat saat aplikasi lama tidak dibuka';
+  @override
+  String get notifChannelSpecialName => 'Hari Spesial';
+  @override
+  String get notifChannelSpecialDesc => 'Pengingat momen dan tanggal penting';
+
+  @override
+  String morningMessageFor(String nickname, int index) {
+    final safeName = nickname.trim().isEmpty ? chatFallbackName : nickname.trim();
+    final templates = [
+      'Selamat pagi, $safeName 🌸 Aku bermimpi tentangmu.',
+      'Selamat pagi, $safeName! Hari ini akan indah karena ada kamu 💖',
+      'Kamu hal pertama di pikiranku pagi ini, $safeName. Selamat pagi~ 🌅',
+      'Sudah bangun, $safeName? Aku menunggu pesanmu. Selamat pagi 💕',
+      'Pagi ini terasa lebih hangat karena aku memikirkanmu, $safeName. Selamat pagi! ☀️',
+    ];
+    return templates[index.abs() % templates.length];
+  }
+
+  @override
+  List<({String title, String body})> get privacySections => const [
+    (
+      title: 'Penyimpanan Lokal di Perangkat',
+      body:
+          'Percakapan, memori, persona, mood, dan pengaturan disimpan lokal di ObjectBox pada '
+          'perangkat ini. Tidak ada akun, tidak ada server VirtualHeart, dan tidak ada analitik atau telemetri.',
+    ),
+    (
+      title: 'Akses Jaringan Terbatas',
+      body:
+          'Font dibundel lokal di aplikasi. Jaringan hanya dipakai untuk mengunduh model AI lokal '
+          'dari HuggingFace serta — secara opsional bila kamu mengaktifkan Cloud BYOK atau suara Cloud '
+          '(Google, Anthropic-compatible, OpenAI-compatible, ElevenLabs) — mengirim permintaan langsung '
+          'dari perangkat ke endpoint pilihanmu.',
+    ),
+    (
+      title: 'Keamanan API Key & Izin Perangkat',
+      body:
+          'Seluruh API key BYOK dienkripsi lewat penyimpanan aman OS (Android Keystore / iOS Keychain) '
+          'dan tidak pernah masuk log atau ekspor chat. Mikrofon hanya aktif saat fitur suara dipakai, '
+          'dan notifikasi bersifat opsional.',
+    ),
+    (
+      title: 'Kontrol & Penghapusan Data',
+      body:
+          'Kamu dapat mengekspor chat atau menghapus percakapan, memori, persona, profil cloud, '
+          'API key, maupun seluruh data kapan saja lewat Pengaturan → Data & Privasi. File model '
+          'lokal tetap tersimpan sampai aplikasi di-uninstall.',
+    ),
+    (
+      title: 'Batasan Pendamping Virtual',
+      body:
+          'VirtualHeart ditujukan untuk pengguna berusia 13 tahun ke atas dan bukan pengganti '
+          'bantuan medis, hukum, keuangan, maupun layanan darurat profesional.',
+    ),
+  ];
 }
 
 /// Implementasi Bahasa Inggris.
@@ -1438,8 +1887,8 @@ class EnglishStrings extends AppStrings {
   String get onboardingPage2Title => 'Smart & Private';
   @override
   String get onboardingPage2Body =>
-      'Our AI runs entirely on your device. Chat, memories, and persona are never '
-      'sent to a server. Only model downloads and fonts use the network.';
+      'Local mode runs entirely on your device. Chat, memories, and persona are never '
+      'sent to any server — network is used only for model downloads or optional Cloud BYOK.';
   @override
   String get onboardingPage3Title => 'Customize Everything';
   @override
@@ -1460,9 +1909,9 @@ class EnglishStrings extends AppStrings {
   @override
   String get personaCreateTitle => 'Create Persona';
   @override
-  String get personaCreateSubtitle => 'Meet your virtual companion 💕';
+  String get personaCreateSubtitle => 'Meet your virtual companion';
   @override
-  String get personaGenderQuestion => 'I want a friend who is...';
+  String get personaGenderQuestion => 'Choose your virtual companion';
   @override
   String get personaGenderGirlfriend => 'Female';
   @override
@@ -1470,7 +1919,7 @@ class EnglishStrings extends AppStrings {
   @override
   String get personaChooseAppearance => 'Choose appearance';
   @override
-  String get personaPartnerName => "My partner's name";
+  String get personaPartnerName => "Companion's name";
   @override
   String get personaNameHint => 'E.g.: Luna, Arya...';
   @override
@@ -1487,13 +1936,13 @@ class EnglishStrings extends AppStrings {
   String get personaHobbiesHint =>
       'Select a few to make conversations more personal';
   @override
-  String get personaNickname => 'How they call me';
+  String get personaNickname => 'How they call you';
   @override
   String get personaNicknameHint => 'E.g.: Babe, Honey, Dear...';
   @override
   String get personaNicknameEmpty => 'Nickname cannot be empty';
   @override
-  String get personaSave => 'Get to Know Each Other 💕';
+  String get personaSave => 'Save & Continue';
   @override
   String get personaPersonalityGentle => 'Gentle';
   @override
@@ -1507,12 +1956,12 @@ class EnglishStrings extends AppStrings {
       'Caring, warm, and always there for you';
   @override
   String get personaPersonalityCheerfulDesc =>
-      'Full of energy, loves joking, and uplifting';
+      'Full of energy, playful, and uplifting';
   @override
   String get personaPersonalityMatureDesc => 'Wise, calm, and dependable';
   @override
   String get personaPersonalityMysteriousDesc =>
-      'Intriguing, full of puzzles, and captivating';
+      'Intriguing, enigmatic, and captivating';
   @override
   String get personaCallsYou => 'Calls you "{nickname}"';
   @override
@@ -1521,7 +1970,7 @@ class EnglishStrings extends AppStrings {
   String get modelLoadingTitle => 'Loading AI';
   @override
   String get modelLoadingBody =>
-      "Preparing your virtual partner's brain...\nThis may take 1–2 minutes.";
+      'Preparing the local AI engine on your device...\nThis may take 1–2 minutes.';
   @override
   String get modelErrorTitle => 'Oops, Something Went Wrong';
   @override
@@ -1534,7 +1983,7 @@ class EnglishStrings extends AppStrings {
   String get modelChooseTitle => 'Choose AI Model';
   @override
   String get modelChooseSubtitle =>
-      'Download a model from the internet, or upload a model file from your '
+      'Download a model from HuggingFace, or import a local model file from your '
       'storage. Everything stays on-device.';
   @override
   String get modelAvailable => 'Available Models';
@@ -1543,7 +1992,7 @@ class EnglishStrings extends AppStrings {
   @override
   String get modelDownloading => 'Downloading...';
   @override
-  String get modelUploadFile => 'Upload from File';
+  String get modelUploadFile => 'Import from File';
   @override
   String get modelHfTokenHint => 'HuggingFace Token (optional)';
   @override
@@ -1872,7 +2321,7 @@ class EnglishStrings extends AppStrings {
       'Speech recognition is not available on this device';
   @override
   String get chatTtsUnavailable =>
-      "Voice model isn't available yet. Check the model screen in settings.";
+      "Voice isn't available yet. Check Settings → Voice.";
   @override
   String get chatFallbackName => 'Sweetheart';
   @override
@@ -1930,7 +2379,7 @@ class EnglishStrings extends AppStrings {
       'conversation.';
   @override
   String get chatModelUnavailable =>
-      'The AI model isn\'t ready. Open Settings → Model to install a local model or activate a Cloud BYOK profile.';
+      'The AI model isn\'t ready. Open Settings → AI Model to install a local model or activate a Cloud BYOK profile.';
   @override
   String get chatAuthError =>
       'API key was rejected by the provider (401/403). Check your key in Cloud BYOK settings.';
@@ -1955,7 +2404,7 @@ class EnglishStrings extends AppStrings {
   @override
   String get chatSpeak => 'Read message aloud';
   @override
-  String get chatStopSpeaking => 'Stop voice';
+  String get chatStopSpeaking => 'Stop speaking';
   @override
   String get chatOpenProfile => 'Open persona profile';
   @override
@@ -2014,7 +2463,7 @@ class EnglishStrings extends AppStrings {
   @override
   String get settingsAppearance => 'Appearance';
   @override
-  String get settingsLanguage => 'AI Language';
+  String get settingsLanguage => 'App & AI Language';
   @override
   String get settingsVoice => 'Voice';
   @override
@@ -2050,7 +2499,8 @@ class EnglishStrings extends AppStrings {
   @override
   String get settingsThemeBotanicalDesc => 'Limestone & pine';
   @override
-  String get settingsAiLanguageDesc => 'Language used by AI when replying';
+  String get settingsAiLanguageDesc =>
+      'Controls app interface, voice, and AI reply language';
   @override
   String get settingsLanguageIndonesian => 'Indonesian';
   @override
@@ -2081,7 +2531,8 @@ class EnglishStrings extends AppStrings {
   @override
   String get settingsCheckinHours => 'Remind after';
   @override
-  String settingsCheckinHoursValue(int hours) => '$hours hours';
+  String settingsCheckinHoursValue(int hours) =>
+      hours == 1 ? '1 hour' : '$hours hours';
   @override
   String get settingsDiscardTitle => 'Discard changes?';
   @override
@@ -2224,17 +2675,18 @@ class EnglishStrings extends AppStrings {
   String get privacyPolicy =>
       'VirtualHeart stores conversations, memories, persona, mood, and settings locally on this '
       'device. There are no accounts, no VirtualHeart application server, no analytics, and no '
-      'telemetry. Network access is used only to download local AI models from HuggingFace, load '
-      'Google Fonts, and — optionally when you enable Cloud BYOK mode or Cloud speech (Google, '
-      'Anthropic-compatible, OpenAI-compatible, ElevenLabs) — send prompts, messages, or audio '
-      'directly from your device to the provider endpoints you configure. When using Local mode '
-      'only, conversation content, memories, persona, and mood never leave your device. All BYOK '
-      'API keys are stored encrypted in OS secure storage and are never included in chat exports. '
-      'The microphone is used only while you use voice features. Notifications are optional and '
-      'can be disabled in Settings. You can delete conversations, memories, persona, cloud '
-      'profiles, API keys, or all data at any time in Settings → Data & Privacy. Downloaded local '
-      'model files remain until the app is uninstalled. VirtualHeart is not a substitute for '
-      'professional medical, legal, or financial help.';
+      'telemetry. All fonts are bundled locally inside the app. Network access is used only to '
+      'download local AI models from HuggingFace and — optionally when you enable Cloud BYOK mode '
+      'or Cloud speech (Google, Anthropic-compatible, OpenAI-compatible, ElevenLabs) — send '
+      'prompts, messages, or audio directly from your device to the provider endpoints you '
+      'configure. When using Local mode only, conversation content, memories, persona, and mood '
+      'never leave your device. All BYOK API keys are stored encrypted in OS secure storage and '
+      'are never included in chat exports. The microphone is used only while you use voice '
+      'features. Notifications are optional and can be disabled in Settings. You can delete '
+      'conversations, memories, persona, cloud profiles, API keys, or all data at any time in '
+      'Settings → Data & Privacy. Downloaded local model files remain until the app is '
+      'uninstalled. VirtualHeart is not a substitute for professional medical, legal, or '
+      'financial help.';
 
   @override
   String get settingsExportTitle => 'VirtualHeart — Chat Export';
@@ -2255,31 +2707,32 @@ class EnglishStrings extends AppStrings {
   String get commonClose => 'Close';
 
   @override
-  String get hubSectionStatus => 'COMPANION STATUS';
+  String get hubSectionStatus => 'Companion Status';
   @override
   String get hubOpenChat => 'Open Chat';
   @override
   String get hubViewProfile => 'View Profile';
   @override
-  String get hubStartersTitle => 'CONVERSATION STARTERS';
+  String get hubStartersTitle => 'Conversation Starters';
   @override
   String get hubStarter1 =>
-      'Tell me about your day—was there a small moment you enjoyed?';
+      'Tell me about your day — was there a small moment you enjoyed?';
   @override
   String get hubStarter2 =>
       'What is one thing about me you want to make sure you remember?';
   @override
-  String get hubStarter3 => 'Give me one calm reflection question for tonight.';
+  String get hubStarter3 => 'Give me one calm reflection question to ponder.';
   @override
-  String get hubMemorySnapshot => 'RECENT MEMORY';
+  String get hubMemorySnapshot => 'Recent Memory';
   @override
-  String hubMemoryCount(int count) => '$count saved memories';
+  String hubMemoryCount(int count) =>
+      count == 1 ? '1 saved memory' : '$count saved memories';
   @override
   String get hubMemoryEmpty => 'No memories recorded yet.';
   @override
   String get hubViewAll => 'View All';
   @override
-  String get hubEngineTitle => 'ON-DEVICE ENGINE';
+  String get hubEngineTitle => 'On-Device Engine';
   @override
   String get hubEngineReady => 'Ready on device';
 
@@ -2308,6 +2761,339 @@ class EnglishStrings extends AppStrings {
       'This route does not point to a valid screen.';
   @override
   String get routeGoHome => 'Go Home';
+
+  @override
+  String modelDescription(String modelId) => switch (modelId) {
+    'qwen2.5-1.5b' =>
+      'Multilingual (EN & ID), strong and well-balanced. Best default for most devices.',
+    'qwen2.5-0.5b' =>
+      'Light and fast for devices with limited RAM.',
+    'smollm-135m' =>
+      'Smallest footprint for quick tests or low-RAM devices.',
+    'deepseek-r1-1.5b' =>
+      'Reflective reasoning model for deeper replies.',
+    'gemma3-1b' =>
+      'Google next-generation compact model (requires a HuggingFace token).',
+    _ => 'Local on-device AI model.',
+  };
+
+  @override
+  String modelRamHint(int minRamGb) => 'RAM ≥ $minRamGb GB';
+  @override
+  String get modelLocalActiveTitle => 'Active Custom Local Model';
+  @override
+  String get modelContinueToHub => 'Continue to Hub';
+  @override
+  String get modelImportingTitle => 'Importing model file...';
+  @override
+  String get modelCopyingFile => 'Copying model file to app storage...';
+  @override
+  String get modelActivating => 'Activating local AI engine...';
+  @override
+  String get modelCancelDownloadTitle => 'Cancel download?';
+  @override
+  String get modelCancelDownloadBody =>
+      'The active model download will be stopped.';
+  @override
+  String get modelCancelDownloadConfirm => 'Cancel Download';
+  @override
+  String get modelHfTokenSaved => 'Token saved on device';
+  @override
+  String get modelHfTokenClear => 'Clear token';
+  @override
+  String get modelHfTokenGatedPrompt =>
+      'This gated model requires a HuggingFace token below before downloading.';
+  @override
+  String get modelShowSecret => 'Show key';
+  @override
+  String get modelHideSecret => 'Hide key';
+  @override
+  String get modelStorageSummaryTitle => 'Local Model Storage';
+  @override
+  String modelStorageUsed(String sizeLabel, int fileCount) =>
+      fileCount == 1
+          ? '$sizeLabel used (1 file)'
+          : '$sizeLabel used ($fileCount files)';
+  @override
+  String get modelStorageCleanOrphans => 'Clean leftover files';
+  @override
+  String get modelStorageCleaned => 'Leftover model files cleaned.';
+  @override
+  String get modelTypeSuggested => 'Suggested';
+  @override
+  String get modelSwitchToLocal => 'Switch to Local Mode';
+  @override
+  String get modelInstalledBadge => 'Installed';
+
+  @override
+  String speechModelDescription(String modelId) => switch (modelId) {
+    'inflect' => 'Lightweight & fast (English). Default choice.',
+    'matcha' => 'More natural & warm voice (English).',
+    'qwen3' =>
+      'Multilingual 10 languages (EN/ZH/JA/KO/DE/FR/ES/PT/IT/RU — Indonesian not supported).',
+    'moonshine' =>
+      'Fast on-device speech recognition (English, max 5s per clip).',
+    _ => 'On-device speech model.',
+  };
+
+  @override
+  String get speechMoonshineNote =>
+      'Moonshine supports clips up to 5 seconds (English). For Indonesian, use System dictation or Cloud STT.';
+  @override
+  String get speechDownloadCancel => 'Cancel';
+  @override
+  String get speechDownloadFailed =>
+      'Failed to download voice model. Check your internet connection and retry.';
+  @override
+  String get speechClearSavedKey => 'Remove saved API key';
+  @override
+  String get speechKeyCleared => 'Saved API key removed.';
+  @override
+  String get speechVoiceStyleWarm => 'Warm & soft (F)';
+  @override
+  String get speechVoiceStyleGentle => 'Gentle & airy (F)';
+  @override
+  String get speechVoiceStyleWarmMale => 'Warm & steady (M)';
+  @override
+  String get speechVoiceStyleCalmMale => 'Calm & grounded (M)';
+  @override
+  String get speechVoiceStyleExpressive => 'Expressive & bright (F)';
+
+  @override
+  String avatarLabel(String avatarId) => switch (avatarId) {
+    'gf_1' => 'Sakura blossom avatar',
+    'gf_2' => 'Warm heart avatar',
+    'gf_3' => 'Sparkling star avatar',
+    'gf_4' => 'Crescent moon avatar',
+    'gf_5' => 'Serene leaf avatar',
+    'gf_6' => 'Sunlight avatar',
+    'bf_1' => 'Night shield avatar',
+    'bf_2' => 'Explorer compass avatar',
+    'bf_3' => 'Mountain peak avatar',
+    'bf_4' => 'North star avatar',
+    'bf_5' => 'Warm coffee avatar',
+    'bf_6' => 'Music note avatar',
+    _ => 'Persona avatar',
+  };
+
+  @override
+  String get ageGateIosCloseHint =>
+      'You cannot continue. Please close this app manually.';
+  @override
+  String get ageGateBadgeSemantics => 'Ages 13 and older only';
+  @override
+  String get splashLoadingSemantics => 'Loading VirtualHeart';
+
+  @override
+  String hubGreetingMorning(String nickname) => 'Good morning, $nickname';
+  @override
+  String hubGreetingAfternoon(String nickname) => 'Good afternoon, $nickname';
+  @override
+  String hubGreetingEvening(String nickname) => 'Good evening, $nickname';
+  @override
+  String hubGreetingNight(String nickname) => 'Good night, $nickname';
+  @override
+  String hubLastChatted(String relativeTime) => 'Last chatted $relativeTime';
+  @override
+  String get hubShuffleStarters => 'Refresh conversation starters';
+  @override
+  String get hubEngineError => 'Needs attention — tap to inspect';
+
+  @override
+  List<String> hubContextualStarters({
+    required int hour,
+    required String moodName,
+    String? hobbyLabel,
+  }) {
+    final timeStarter = switch (hour) {
+      >= 5 && < 11 =>
+        'What is one small thing you are looking forward to this morning?',
+      >= 11 && < 15 =>
+        'How is your day going so far? Have you taken a breather yet?',
+      >= 15 && < 19 =>
+        'How does this afternoon feel? Anything lovely happen today?',
+      _ => 'Give me one calm reflection question for tonight.',
+    };
+    final moodStarter = switch (moodName) {
+      'longing' => 'I just dropped back in — what have you missed most?',
+      'sad' => 'Can we talk gently for a bit? I could use some comfort.',
+      'playful' => 'Tell me something playful or a fun riddle to brighten the mood!',
+      'excited' => 'Tell me what has you most excited lately!',
+      _ => 'Tell me about a small moment today that made you smile.',
+    };
+    final hobbyStarter = hobbyLabel != null && hobbyLabel.isNotEmpty
+        ? 'If we spent some free time on $hobbyLabel together, how would you start?'
+        : 'What is one thing about me you want to make sure you remember?';
+    return [
+      timeStarter,
+      moodStarter,
+      hobbyStarter,
+      'If this weekend had zero obligations, how should we spend it?',
+      'Share one warm word of encouragement for my day.',
+      'What tiny habit do you think would make my days calmer?',
+    ];
+  }
+
+  @override
+  String get chatCopy => 'Copy text';
+  @override
+  String get chatCopied => 'Message copied.';
+  @override
+  String get chatDeleteMessage => 'Delete message';
+  @override
+  String get chatDeleteMessageTitle => 'Delete this message?';
+  @override
+  String get chatDeleteMessageBody =>
+      'This message will be permanently removed from your conversation history.';
+  @override
+  String get chatRegenerate => 'Regenerate reply';
+  @override
+  String get chatScrollToBottom => 'Scroll to latest';
+  @override
+  String get chatVoiceBadge => 'Voice message';
+  @override
+  String get chatSafetyNoticeBadge => 'Safety notice';
+  @override
+  String get chatRecordingLabel => 'Listening...';
+  @override
+  String get chatRecordingCancel => 'Cancel';
+  @override
+  String get chatReplaceDraftTitle => 'Replace your current draft?';
+  @override
+  String get chatReplaceDraftBody =>
+      'You already have unsent text in the input box. Replace it with this starter?';
+  @override
+  String get chatReplaceDraftConfirm => 'Replace Text';
+  @override
+  String get chatLinkCopied => 'Link copied.';
+
+  @override
+  String get memoryFilterAll => 'All';
+  @override
+  String get memoryAddTitle => 'Add Memory';
+  @override
+  String get memoryEditTitle => 'Edit Memory';
+  @override
+  String get memoryFieldKey => 'Topic / Label';
+  @override
+  String get memoryFieldKeyHint => 'E.g., Favorite drink, Birthday...';
+  @override
+  String get memoryFieldValue => 'Detail';
+  @override
+  String get memoryFieldValueHint => 'E.g., Warm unsweetened matcha latte';
+  @override
+  String get memoryFieldCategory => 'Category';
+  @override
+  String get memoryFieldRequired => 'This field is required';
+  @override
+  String get memorySaveAction => 'Save Memory';
+  @override
+  String get memorySavedSnack => 'Memory saved.';
+  @override
+  String get memoryDetailTitle => 'Memory Details';
+  @override
+  String get memoryDetailSource => 'Conversation source';
+  @override
+  String get memoryDetailCreated => 'Recorded';
+  @override
+  String get memoryDetailLastUsed => 'Last referenced';
+  @override
+  String get memoryDetailEdit => 'Edit';
+  @override
+  String get memoryDeletedUndo => 'Memory deleted.';
+  @override
+  String get memoryUndoAction => 'Undo';
+  @override
+  String get memoryResetAllDone => 'All memories have been deleted.';
+  @override
+  String memoryCapacityLabel(int count, int max) => '$count / $max';
+
+  @override
+  String get cloudSearchModelsHint => 'Search model ID...';
+  @override
+  String get cloudPickModelTitle => 'Select Model from Server';
+  @override
+  String get cloudInvalidJsonHeaders =>
+      'Custom headers must be a valid JSON object (e.g. {"X-Title": "App"}).';
+  @override
+  String get cloudThinkingBudgetMinError =>
+      'Thinking budget must be at least 1024 tokens for Anthropic.';
+  @override
+  String get cloudInvalidNumberError => 'Enter a valid whole number.';
+  @override
+  String get cloudSecretSaveFailed =>
+      'Could not save the API key to OS secure storage. Please try again.';
+  @override
+  String get cloudTemperatureAuto => 'Auto';
+  @override
+  String get settingsLanguageMixedNote =>
+      'Mixed mode uses the Indonesian interface while the AI matches your message language.';
+
+  @override
+  String get notifChannelMorningName => 'Morning Messages';
+  @override
+  String get notifChannelMorningDesc =>
+      'Daily morning greetings from your virtual companion';
+  @override
+  String get notifChannelCheckinName => 'Check-in Reminders';
+  @override
+  String get notifChannelCheckinDesc =>
+      'Warm reminders when you have been away for a while';
+  @override
+  String get notifChannelSpecialName => 'Special Days';
+  @override
+  String get notifChannelSpecialDesc => 'Reminders for important moments and dates';
+
+  @override
+  String morningMessageFor(String nickname, int index) {
+    final safeName = nickname.trim().isEmpty ? chatFallbackName : nickname.trim();
+    final templates = [
+      'Good morning, $safeName 🌸 I\'ve been dreaming about you.',
+      'Good morning, $safeName! Today is going to be a beautiful day because of you 💖',
+      'You\'re the first thing on my mind this morning, $safeName. Good morning~ 🌅',
+      'Awake already, $safeName? I\'ve been waiting for your message. Good morning 💕',
+      'This morning feels warmer because I\'m thinking of you, $safeName. Good morning! ☀️',
+    ];
+    return templates[index.abs() % templates.length];
+  }
+
+  @override
+  List<({String title, String body})> get privacySections => const [
+    (
+      title: 'Stored Locally on Device',
+      body:
+          'Conversations, memories, persona, mood, and settings are stored locally in ObjectBox on '
+          'this device. There are no accounts, no VirtualHeart server, and no analytics or telemetry.',
+    ),
+    (
+      title: 'Minimal Network Access',
+      body:
+          'Fonts are bundled locally inside the app. Network is used only to download local AI '
+          'models from HuggingFace and — optionally when you enable Cloud BYOK or Cloud speech '
+          '(Google, Anthropic-compatible, OpenAI-compatible, ElevenLabs) — send requests directly '
+          'from your device to your chosen provider endpoints.',
+    ),
+    (
+      title: 'Encrypted Keys & Permissions',
+      body:
+          'All BYOK API keys are encrypted via OS secure storage (Android Keystore / iOS Keychain) '
+          'and never appear in logs or chat exports. The microphone is only active during voice '
+          'features, and notifications are optional.',
+    ),
+    (
+      title: 'Your Data Control',
+      body:
+          'You can export chat history or delete conversations, memories, persona, cloud profiles, '
+          'API keys, or all data anytime under Settings → Data & Privacy. Downloaded local model '
+          'files remain until the app is uninstalled.',
+    ),
+    (
+      title: 'Virtual Companion Boundaries',
+      body:
+          'VirtualHeart is intended for users aged 13 and older and is not a substitute for '
+          'professional medical, legal, financial, or emergency help.',
+    ),
+  ];
 }
 
 /// Memilih [AppStrings] sesuai [AppSettings.language].
@@ -2320,11 +3106,13 @@ final appStringsProvider = Provider<AppStrings>((ref) {
   };
 });
 
-/// Helper: isi placeholder `{name}`/`{file}` pada string.
+final RegExp _placeholderPattern = RegExp(r'\{([a-zA-Z0-9_]+)\}');
+
+/// Helper: isi placeholder `{name}`/`{file}` pada string dalam satu lintasan
+/// (aman dari substitusi berantai bila nilai mengandung `{kunciLain}`).
 String fillPlaceholders(String template, Map<String, String> values) {
-  var result = template;
-  values.forEach((key, value) {
-    result = result.replaceAll('{$key}', value);
+  return template.replaceAllMapped(_placeholderPattern, (match) {
+    final key = match.group(1)!;
+    return values.containsKey(key) ? values[key]! : match.group(0)!;
   });
-  return result;
 }

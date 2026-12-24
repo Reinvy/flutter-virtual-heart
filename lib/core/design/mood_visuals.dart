@@ -23,11 +23,11 @@ String moodLabel(AppStrings strings, MoodType mood) => switch (mood) {
   MoodType.excited => strings.moodExcited,
 };
 
-/// Warna mood brightness- & theme-aware (aman untuk teks kecil di light & dark).
+/// Warna mood brightness- & theme-aware (aman untuk teks kecil >= 4.5:1 di light & dark).
 Color moodColor(BuildContext context, MoodType mood) => switch (mood) {
-  MoodType.happy => Theme.of(context).colorScheme.primary,
+  MoodType.happy => AppColors.successFor(context),
   MoodType.longing => AppColors.secondaryFor(context),
   MoodType.playful => AppColors.accentDeepFor(context),
-  MoodType.sad => AppColors.secondaryFor(context),
-  MoodType.excited => AppColors.goldTextFor(context),
+  MoodType.sad => AppColors.textSecondaryFor(context),
+  MoodType.excited => AppColors.primaryDeepFor(context),
 };

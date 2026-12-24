@@ -222,4 +222,86 @@ void main() {
     expect(find.text('Tekan sekali lagi untuk keluar'), findsNothing);
     expect(exitCount, 0);
   });
+
+  testWidgets('lonjakan jam mundur tidak langsung keluar pada tekan kedua', (
+    tester,
+  ) async {
+    var currentTime = DateTime(2026, 11, 13, 10, 0, 10);
+    var exitCount = 0;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+        ],
+        child: MaterialApp(
+          home: DoubleBackExitScope(
+            now: () => currentTime,
+            onExit: () async {
+              exitCount++;
+            },
+            child: const Scaffold(body: Text('HOME')),
+          ),
+        ),
+      ),
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(exitCount, 0);
+
+    // Jam melompat mundur (NTP/timezone) → jangan anggap dalam jendela keluar.
+    currentTime = DateTime(2026, 11, 13, 10, 0, 5);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(exitCount, 0);
+  });
+
+  testWidgets('reset() tidak menutup SnackBar milik fitur lain', (tester) async {
+    final key = GlobalKey<DoubleBackExitScopeState>();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+        ],
+        child: MaterialApp(
+          home: DoubleBackExitScope(
+            key: key,
+            exitWindow: const Duration(milliseconds: 200),
+            child: Builder(
+              builder: (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed: () {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(
+                        content: Text('OTHER_SNACK'),
+                        duration: Duration(seconds: 5),
+                      ),
+                    );
+                  },
+                  child: const Text('SHOW_OTHER'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Tampilkan SnackBar exit, selesaikan animasi masuk, lewati durasi 200ms, lalu tutup.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // Tampilkan SnackBar milik fitur lain, lalu panggil reset().
+    await tester.tap(find.text('SHOW_OTHER'));
+    await tester.pumpAndSettle();
+    expect(find.text('OTHER_SNACK'), findsOneWidget);
+
+    key.currentState!.reset();
+    await tester.pump();
+    expect(find.text('OTHER_SNACK'), findsOneWidget);
+  });
 }

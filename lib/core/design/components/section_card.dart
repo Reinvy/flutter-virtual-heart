@@ -1,13 +1,14 @@
-// Komponen shared — SectionCard & sectionHeader (docs/DESIGN.md §3.6)
+// Komponen shared — SectionCard & sectionHeader (docs/DESIGN.md §6)
 //
 // Kartu datar dengan border hairline 1px dan divider penuh — tanpa shadow.
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens/app_colors.dart';
+import '../tokens/app_effects.dart';
 import '../tokens/app_sizes.dart';
 import '../tokens/text_styles.dart';
 
-/// Judul section: ikon 16px + teks uppercase wide-tracked.
+/// Judul section: ikon 16px + teks uppercase wide-tracked dengan header semantics.
 Widget sectionHeader(
   BuildContext context,
   String title,
@@ -24,14 +25,22 @@ Widget sectionHeader(
     ),
     child: Row(
       children: [
-        Icon(icon, size: AppSizes.iconSm, color: mutedColor),
+        ExcludeSemantics(
+          child: Icon(icon, size: AppSizes.iconSm, color: mutedColor),
+        ),
         const SizedBox(width: AppSizes.spaceXs),
         Expanded(
-          child: Text(
-            title.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.sectionLabel(color: mutedColor),
+          child: Semantics(
+            header: true,
+            label: title,
+            child: ExcludeSemantics(
+              child: Text(
+                title.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.sectionLabel(color: mutedColor),
+              ),
+            ),
           ),
         ),
         ?trailing,
@@ -45,13 +54,14 @@ Widget sectionCard({
   required BuildContext context,
   required List<Widget> children,
 }) {
+  if (children.isEmpty) return const SizedBox.shrink();
   final scheme = Theme.of(context).colorScheme;
   final radius = BorderRadius.circular(AppSizes.radiusCard);
   return Material(
     color: scheme.surface,
     shape: RoundedRectangleBorder(
       borderRadius: radius,
-      side: BorderSide(color: scheme.outlineVariant, width: 1),
+      side: AppBorders.hairline(context),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(

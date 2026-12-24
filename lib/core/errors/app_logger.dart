@@ -2,27 +2,51 @@
 //
 // Aturan: jangan `print`/`debugPrint` sembarangan di kode produksi — gunakan
 // [AppLogger]. UI menampilkan pesan hangat dari [AppStrings], bukan teks error
-// teknis.
+// teknis. Error & warning juga dicatat pada `kProfileMode` lewat `dart:developer`
+// sehingga mudah dilacak di DevTools tanpa membocorkan log di `kReleaseMode`.
+import 'dart:developer' as developer;
+
 import 'package:flutter/foundation.dart';
 
 abstract final class AppLogger {
   AppLogger._();
 
+  static const String _logName = 'VirtualHeart';
+
   static void debug(String message, [Object? error]) {
-    if (kDebugMode) debugPrint('[VH][debug] $message${error == null ? '' : ' → $error'}');
+    if (!kDebugMode) return;
+    developer.log(
+      message,
+      name: _logName,
+      level: 500,
+      error: error,
+    );
   }
 
   static void info(String message) {
-    if (kDebugMode) debugPrint('[VH][info] $message');
+    if (!kDebugMode) return;
+    developer.log(message, name: _logName, level: 800);
   }
 
-  static void warn(String message, [Object? error]) {
-    if (kDebugMode) debugPrint('[VH][warn] $message${error == null ? '' : ' → $error'}');
+  static void warn(String message, [Object? error, StackTrace? stack]) {
+    if (!kDebugMode && !kProfileMode) return;
+    developer.log(
+      message,
+      name: _logName,
+      level: 900,
+      error: error,
+      stackTrace: stack,
+    );
   }
 
   static void error(String message, [Object? error, StackTrace? stack]) {
-    if (!kDebugMode) return;
-    debugPrint('[VH][error] $message${error == null ? '' : ' → $error'}');
-    if (stack != null) debugPrint('$stack');
+    if (!kDebugMode && !kProfileMode) return;
+    developer.log(
+      message,
+      name: _logName,
+      level: 1000,
+      error: error,
+      stackTrace: stack,
+    );
   }
 }

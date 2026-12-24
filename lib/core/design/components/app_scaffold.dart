@@ -1,4 +1,4 @@
-// Komponen shared — shell layar (docs/DESIGN.md §3.0)
+// Komponen shared — shell layar (docs/DESIGN.md §6)
 //
 // Semua layar memakai `AppScaffold`: latar kanvas di belakang Scaffold
 // transparan sehingga tema aktif terlihat konsisten.
@@ -13,6 +13,7 @@ class AppScaffold extends StatelessWidget {
     this.appBar,
     required this.body,
     this.bottomNavigationBar,
+    this.floatingActionButton,
     this.safeArea = true,
     this.resizeToAvoidBottomInset = true,
   });
@@ -20,6 +21,7 @@ class AppScaffold extends StatelessWidget {
   final PreferredSizeWidget? appBar;
   final Widget body;
   final Widget? bottomNavigationBar;
+  final Widget? floatingActionButton;
   final bool safeArea;
   final bool resizeToAvoidBottomInset;
 
@@ -33,6 +35,7 @@ class AppScaffold extends StatelessWidget {
           backgroundColor: Colors.transparent,
           appBar: appBar,
           bottomNavigationBar: bottomNavigationBar,
+          floatingActionButton: floatingActionButton,
           resizeToAvoidBottomInset: resizeToAvoidBottomInset,
           body: safeArea
               ? SafeArea(

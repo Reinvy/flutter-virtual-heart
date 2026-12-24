@@ -25,6 +25,9 @@ abstract final class AppDurations {
   /// Jeda antar item pada animasi berurutan.
   static const Duration stagger = Duration(milliseconds: 60);
 
+  /// Jendela konfirmasi tombol back 2x untuk keluar.
+  static const Duration doubleBackExitWindow = Duration(seconds: 2);
+
   /// Kurva standar untuk sebagian besar animasi.
   static const Curve curveStandard = Curves.easeOutCubic;
 

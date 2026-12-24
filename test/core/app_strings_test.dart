@@ -193,11 +193,45 @@ void main() {
       expect(en.checkinMessages, hasLength(id.checkinMessages.length));
     });
 
-    test('placeholder terisi', () {
+    test('placeholder terisi dalam satu lintasan tanpa substitusi berantai', () {
       expect(
         fillPlaceholders(id.chatEmptyGreeting, {'name': 'Babe'}),
         'Hai, Babe!',
       );
+      expect(
+        fillPlaceholders('{a} + {b}', {'a': '{b}', 'b': 'world'}),
+        '{b} + world',
+      );
+    });
+
+    test('bentuk tunggal Inggris & deskripsi katalog terlokalisasi lengkap', () {
+      expect(en.settingsCheckinHoursValue(1), '1 hour');
+      expect(en.settingsCheckinHoursValue(3), '3 hours');
+      expect(en.hubMemoryCount(1), '1 saved memory');
+      expect(en.hubMemoryCount(4), '4 saved memories');
+      for (final modelId in [
+        'qwen2.5-1.5b',
+        'qwen2.5-0.5b',
+        'smollm-135m',
+        'deepseek-r1-1.5b',
+        'gemma3-1b',
+      ]) {
+        expect(id.modelDescription(modelId), isNotEmpty);
+        expect(en.modelDescription(modelId), isNotEmpty);
+        expect(id.modelDescription(modelId), isNot(en.modelDescription(modelId)));
+      }
+      for (final speechId in ['inflect', 'matcha', 'qwen3', 'moonshine']) {
+        expect(id.speechModelDescription(speechId), isNotEmpty);
+        expect(en.speechModelDescription(speechId), isNotEmpty);
+        expect(
+          id.speechModelDescription(speechId),
+          isNot(en.speechModelDescription(speechId)),
+        );
+      }
+      expect(id.privacySections.length, 5);
+      expect(en.privacySections.length, 5);
+      expect(id.morningMessageFor('Luna', 0), contains('Luna'));
+      expect(en.morningMessageFor('Luna', 0), contains('Luna'));
     });
   });
 

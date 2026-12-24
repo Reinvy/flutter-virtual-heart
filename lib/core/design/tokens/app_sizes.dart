@@ -53,6 +53,24 @@ abstract final class AppSizes {
   /// Ekor bubble user.
   static const double bubbleTail = 4;
 
+  /// Tinggi minimum dock navigasi bawah.
+  static const double navBarHeight = 64;
+
+  /// Tinggi AppBar standar.
+  static const double appBarHeight = 60;
+
+  /// Ketebalan border hairline & fokus.
+  static const double borderHairline = 1;
+  static const double borderFocused = 1.5;
+
+  /// Handle drag pada modal bottom sheet.
+  static const double sheetHandleWidth = 32;
+  static const double sheetHandleHeight = 4;
+
+  /// Breakpoint responsif (tablet / desktop).
+  static const double breakpointTablet = 600;
+  static const double breakpointDesktop = 840;
+
   // ── Ukuran ikon ───────────────────────────────────────────────────────
   static const double iconSm = 16;
   static const double iconMd = 24;

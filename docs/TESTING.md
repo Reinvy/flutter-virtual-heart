@@ -34,7 +34,8 @@ diam-diam.
 | --- | --- |
 | `test/core/app_strings_test.dart` | tabel kunci baru ID/EN, copy privasi/age gate, daftar notifikasi, plural Inggris |
 | `test/core/content_safety_test.dart` | gate input/output, `SafetyRedirect`, kategori `personaBreak` |
-| `test/core/design_contrast_test.dart` | kontras token ≥ 4.5:1 di seluruh 8 palet (4 tema × light/dark) |
+| `test/core/date_formatter_test.dart` | `DateFormatter`: locale bulan ID/EN, timestamp masa depan, `isSameDay` |
+| `test/core/design_contrast_test.dart` | kontras teks ≥ 4.5:1 & kontrol non-teks WCAG 1.4.11 ≥ 3.0:1 (`outline`, `Switch`, `moodColor`, `SnackBar`) di seluruh 8 palet |
 | `test/core/double_back_exit_scope_test.dart` | `DoubleBackExitScope`: tekan back 2x untuk keluar, kadaluarsa jendela, intersep, `canPop` |
 | `test/core/entity_enum_clamp_test.dart` | clamping index enum rusak pada semua entity ObjectBox (termasuk `AiProviderProfile`, `CloudSpeechConfig`, `AppSettings.aiMode`) + `normalized()` & `hasSameValues` |
 | `test/core/memory_fact_merger_test.dart` | `mergeFacts`: key case-insensitive, refresh `lastReferencedAt`, duplikat batch, batas panjang, eviksi disjoint |
@@ -55,7 +56,7 @@ diam-diam.
 | `test/features/hub/companion_hub_screen_test.dart` | status persona, memori, starter → input chat |
 | `test/features/memory/memory_screen_test.dart` | empty state, grouping kategori, pencarian |
 | `test/features/model/model_error_text_test.dart` | setiap `ModelErrorKind` (termasuk `timeout`/`invalidConfig`) punya pesan ID/EN |
-| `test/features/navigation/main_shell_test.dart` | 4-tab `MainShellScaffold` tanpa overflow di 320 dp, sinkron `activeShellTabProvider`, & back navigation |
+| `test/features/navigation/main_shell_test.dart` | 4-tab `MainShellScaffold` (320 dp, 2.0x textScale, `SemanticsAction.tap`, `NavigationRail` ≥ 600dp, sinkron `activeShellTabProvider` & back navigation) |
 | `test/features/onboarding/age_gate_test.dart` | teks ID/EN, konfirmasi menyimpan `isAgeVerified`, tautan privasi, & double-back exit |
 | `test/features/settings/privacy_screen_test.dart` | judul/kebijakan hybrid/tombol kembali (ID + EN) |
 | `test/features/settings/section_overflow_test.dart` | Appearance/Language/Model (Lokal & Cloud BYOK)/Voice (ElevenLabs + OpenAI)/`CloudProviderEditorSheet`/`CloudSpeechConfigSheet` tidak overflow di 320 dp |

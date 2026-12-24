@@ -23,7 +23,7 @@ akhir dokumen bersifat mesin-terbaca: `tool/check_docs.dart` membandingkannya de
 
 | Paket | Constraint | Fungsi | Catatan |
 | --- | --- | --- | --- |
-| `material_ui` | `^1.10.0` | widget Material | wajib: `google_fonts 9`, `gpt_markdown 1.4`, `flutter_riverpod 3.5`, `go_router 18` memakai tipe `material_ui` |
+| `material_ui` | `^1.10.0` | widget Material | wajib: `gpt_markdown 1.4`, `flutter_riverpod 3.5`, `go_router 18` memakai tipe `material_ui` |
 | `flutter_edge_ai` | `^2.6.0` | facade model/inference | pengganti `flutter_gemma` (discontinued) |
 | `flutter_edge_ai_litertlm` | `^1.20.0` | engine `.litertlm` | `LiteRtLmEngine` |
 | `flutter_edge_ai_mediapipe` | `^1.3.0` | engine `.task` | `MediaPipeEngine` |
@@ -39,7 +39,6 @@ akhir dokumen bersifat mesin-terbaca: `tool/check_docs.dart` membandingkannya de
 | `objectbox` / `objectbox_flutter_libs` | `^5.3.2` | database lokal | binding generated |
 | `path_provider` | `^2.1.6` | direktori app | |
 | `go_router` | `^18.1.3` | navigasi | guard murni `resolveRedirect` |
-| `google_fonts` | `^9.0.0` | Fraunces + Plus Jakarta Sans | fetch runtime (lihat PRIVACY) |
 | `flutter_animate` | `^4.5.2` | animasi deklaratif | |
 | `gpt_markdown` | `^1.4.1` | render markdown jawaban | |
 | `record` | `^7.1.2` | rekam WAV 16 kHz | `record_linux 2.1.x` mendukung stream, app tetap memakai file WAV |
@@ -72,6 +71,7 @@ Tidak ada `dependency_overrides` (aturan CI).
 | `flutter_gemma`, `flutter_gemma_litertlm`, `flutter_gemma_mediapipe`, `flutter_gemma_speech` | `flutter_edge_ai*` | paket lama discontinued |
 | `cupertino_icons` | — | tidak dipakai (Material icons) |
 | `flutter_svg` | — | tidak dipakai (`ResonanceMark` memakai `CustomPainter`) |
+| `google_fonts` | font lokal `assets/fonts/` | 5 keluarga font OFL dibundel lokal agar 100% offline dan tanpa request ke Google Fonts (KI-17) |
 | `lottie` | — | tidak ada aset animasi |
 | `uuid` | — | tidak dipakai (id ObjectBox) |
 | `dependency_overrides: record_platform_interface 1.0.2` | — | `record 7.1.x` + `record_linux 2.1.x` sudah saling cocok |
@@ -136,7 +136,6 @@ dependencies:
   objectbox_flutter_libs: ^5.3.2
   path_provider: ^2.1.6
   go_router: ^18.1.3
-  google_fonts: ^9.0.0
   flutter_animate: ^4.5.2
   gpt_markdown: ^1.4.1
   record: ^7.1.2

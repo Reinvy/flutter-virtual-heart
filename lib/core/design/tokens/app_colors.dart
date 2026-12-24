@@ -49,8 +49,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color primarySoft;
   final Color secondary;
   final Color secondarySoft;
+  /// Aksen grafis/dekoratif (non-teks); untuk teks kecil gunakan [accentDeep].
   final Color accent;
   final Color accentDeep;
+
+  /// Aksen emas grafis/dekoratif (non-teks); untuk teks kecil gunakan [goldText].
   final Color gold;
   final Color goldText;
   final Color textPrimary;
@@ -152,6 +155,66 @@ class AppPalette extends ThemeExtension<AppPalette> {
       userBubbleBorder: Color.lerp(userBubbleBorder, other.userBubbleBorder, t)!,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AppPalette &&
+        other.style == style &&
+        other.brightness == brightness &&
+        other.background == background &&
+        other.surface == surface &&
+        other.surfaceElevated == surfaceElevated &&
+        other.surfaceMuted == surfaceMuted &&
+        other.primary == primary &&
+        other.primaryDeep == primaryDeep &&
+        other.primarySoft == primarySoft &&
+        other.secondary == secondary &&
+        other.secondarySoft == secondarySoft &&
+        other.accent == accent &&
+        other.accentDeep == accentDeep &&
+        other.gold == gold &&
+        other.goldText == goldText &&
+        other.textPrimary == textPrimary &&
+        other.textSecondary == textSecondary &&
+        other.textOnPrimary == textOnPrimary &&
+        other.divider == divider &&
+        other.error == error &&
+        other.success == success &&
+        other.warning == warning &&
+        other.userBubbleBg == userBubbleBg &&
+        other.bubbleUserOn == bubbleUserOn &&
+        other.userBubbleBorder == userBubbleBorder;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    style,
+    brightness,
+    background,
+    surface,
+    surfaceElevated,
+    surfaceMuted,
+    primary,
+    primaryDeep,
+    primarySoft,
+    secondary,
+    secondarySoft,
+    accent,
+    accentDeep,
+    gold,
+    goldText,
+    textPrimary,
+    textSecondary,
+    textOnPrimary,
+    divider,
+    error,
+    success,
+    warning,
+    userBubbleBg,
+    bubbleUserOn,
+    userBubbleBorder,
+  ]);
 }
 
 /// Katalog 8 palet independen (4 preset × Light & Dark).
@@ -180,7 +243,7 @@ abstract final class AppPalettes {
     divider: Color(0xFFE4DED4),
     error: Color(0xFFB3342E),
     success: Color(0xFF2D6B4A),
-    warning: Color(0xFF8F6114),
+    warning: Color(0xFF82570F),
     userBubbleBg: Color(0xFF1A191F),
     bubbleUserOn: Color(0xFFFAF8F4),
     userBubbleBorder: Color(0xFF1A191F),
@@ -189,10 +252,10 @@ abstract final class AppPalettes {
   static const AppPalette editorialDark = AppPalette(
     style: AppThemeStyle.editorial,
     brightness: Brightness.dark,
-    background: Color(0xFF0C0D10),
-    surface: Color(0xFF14151A),
-    surfaceElevated: Color(0xFF1C1D24),
-    surfaceMuted: Color(0xFF24262F),
+    background: Color(0xFF0B0C0F),
+    surface: Color(0xFF15171E),
+    surfaceElevated: Color(0xFF1E212B),
+    surfaceMuted: Color(0xFF282B37),
     primary: Color(0xFFE2C17D),
     primaryDeep: Color(0xFFEDD49C),
     primarySoft: Color(0xFF2A2418),
@@ -203,15 +266,15 @@ abstract final class AppPalettes {
     gold: Color(0xFFE2C17D),
     goldText: Color(0xFFEDD49C),
     textPrimary: Color(0xFFF4F1EC),
-    textSecondary: Color(0xFFABA69E),
+    textSecondary: Color(0xFFB3AEA6),
     textOnPrimary: Color(0xFF12110E),
-    divider: Color(0xFF272932),
+    divider: Color(0xFF2F3342),
     error: Color(0xFFF08A84),
     success: Color(0xFF7CC99E),
     warning: Color(0xFFE5BD6C),
-    userBubbleBg: Color(0xFF24211B),
+    userBubbleBg: Color(0xFF2B261D),
     bubbleUserOn: Color(0xFFF4F1EC),
-    userBubbleBorder: Color(0xFF463C28),
+    userBubbleBorder: Color(0xFF5A4D33),
   );
 
   static const AppPalette romanticLight = AppPalette(
@@ -236,7 +299,7 @@ abstract final class AppPalettes {
     divider: Color(0xFFE8DDD8),
     error: Color(0xFFB3342E),
     success: Color(0xFF2D6B4A),
-    warning: Color(0xFF8F6114),
+    warning: Color(0xFF82570F),
     userBubbleBg: Color(0xFF5E1727),
     bubbleUserOn: Color(0xFFFDF9F6),
     userBubbleBorder: Color(0xFF5E1727),
@@ -245,10 +308,10 @@ abstract final class AppPalettes {
   static const AppPalette romanticDark = AppPalette(
     style: AppThemeStyle.romantic,
     brightness: Brightness.dark,
-    background: Color(0xFF110B0D),
-    surface: Color(0xFF1A1114),
-    surfaceElevated: Color(0xFF24181D),
-    surfaceMuted: Color(0xFF2E1F25),
+    background: Color(0xFF100A0C),
+    surface: Color(0xFF1B1216),
+    surfaceElevated: Color(0xFF261A20),
+    surfaceMuted: Color(0xFF32222A),
     primary: Color(0xFFE8A89A),
     primaryDeep: Color(0xFFF4C4BA),
     primarySoft: Color(0xFF3B2026),
@@ -259,15 +322,15 @@ abstract final class AppPalettes {
     gold: Color(0xFFE2C17D),
     goldText: Color(0xFFEDD49C),
     textPrimary: Color(0xFFF6EEF0),
-    textSecondary: Color(0xFFB9A5AA),
+    textSecondary: Color(0xFFC0ACB2),
     textOnPrimary: Color(0xFF1A0E11),
-    divider: Color(0xFF342329),
+    divider: Color(0xFF3D2932),
     error: Color(0xFFF08A84),
     success: Color(0xFF7CC99E),
     warning: Color(0xFFE5BD6C),
-    userBubbleBg: Color(0xFF361C24),
+    userBubbleBg: Color(0xFF3E2029),
     bubbleUserOn: Color(0xFFF9EEF1),
-    userBubbleBorder: Color(0xFF5A2E3B),
+    userBubbleBorder: Color(0xFF6C3848),
   );
 
   static const AppPalette classicLight = AppPalette(
@@ -292,7 +355,7 @@ abstract final class AppPalettes {
     divider: Color(0xFFDFDAD0),
     error: Color(0xFFB3342E),
     success: Color(0xFF2D6B4A),
-    warning: Color(0xFF8F6114),
+    warning: Color(0xFF82570F),
     userBubbleBg: Color(0xFF1C314E),
     bubbleUserOn: Color(0xFFF8F7F3),
     userBubbleBorder: Color(0xFF1C314E),
@@ -301,13 +364,13 @@ abstract final class AppPalettes {
   static const AppPalette classicDark = AppPalette(
     style: AppThemeStyle.classic,
     brightness: Brightness.dark,
-    background: Color(0xFF0B1018),
-    surface: Color(0xFF131B26),
-    surfaceElevated: Color(0xFF1B2533),
-    surfaceMuted: Color(0xFF233041),
+    background: Color(0xFF0A0F17),
+    surface: Color(0xFF141D29),
+    surfaceElevated: Color(0xFF1D293A),
+    surfaceMuted: Color(0xFF27364B),
     primary: Color(0xFFDFBE7A),
     primaryDeep: Color(0xFFECD39C),
-    primarySoft: Color(0xFF262A24),
+    primarySoft: Color(0xFF28241C),
     secondary: Color(0xFF9CB7D9),
     secondarySoft: Color(0xFF1C293B),
     accent: Color(0xFFD98F7C),
@@ -315,15 +378,15 @@ abstract final class AppPalettes {
     gold: Color(0xFFDFBE7A),
     goldText: Color(0xFFECD39C),
     textPrimary: Color(0xFFEEF2F6),
-    textSecondary: Color(0xFFA5B0BE),
+    textSecondary: Color(0xFFAEB9C7),
     textOnPrimary: Color(0xFF10151C),
-    divider: Color(0xFF263344),
+    divider: Color(0xFF2F4057),
     error: Color(0xFFF08A84),
     success: Color(0xFF7CC99E),
     warning: Color(0xFFE5BD6C),
-    userBubbleBg: Color(0xFF1B283A),
+    userBubbleBg: Color(0xFF203147),
     bubbleUserOn: Color(0xFFEEF2F6),
-    userBubbleBorder: Color(0xFF344A66),
+    userBubbleBorder: Color(0xFF425E82),
   );
 
   static const AppPalette botanicalLight = AppPalette(
@@ -348,7 +411,7 @@ abstract final class AppPalettes {
     divider: Color(0xFFDCE0D7),
     error: Color(0xFFB3342E),
     success: Color(0xFF276342),
-    warning: Color(0xFF8F6114),
+    warning: Color(0xFF82570F),
     userBubbleBg: Color(0xFF1F4A38),
     bubbleUserOn: Color(0xFFF6F8F5),
     userBubbleBorder: Color(0xFF1F4A38),
@@ -357,10 +420,10 @@ abstract final class AppPalettes {
   static const AppPalette botanicalDark = AppPalette(
     style: AppThemeStyle.botanical,
     brightness: Brightness.dark,
-    background: Color(0xFF0B110E),
-    surface: Color(0xFF131C18),
-    surfaceElevated: Color(0xFF1B2721),
-    surfaceMuted: Color(0xFF23322B),
+    background: Color(0xFF0A100D),
+    surface: Color(0xFF141E19),
+    surfaceElevated: Color(0xFF1D2B24),
+    surfaceMuted: Color(0xFF273830),
     primary: Color(0xFF9BD0B7),
     primaryDeep: Color(0xFFBDE3D0),
     primarySoft: Color(0xFF1A2E25),
@@ -371,15 +434,15 @@ abstract final class AppPalettes {
     gold: Color(0xFFD9BE78),
     goldText: Color(0xFFE8D298),
     textPrimary: Color(0xFFECF2EE),
-    textSecondary: Color(0xFFA3B2A9),
+    textSecondary: Color(0xFFAAB9B0),
     textOnPrimary: Color(0xFF0C1611),
-    divider: Color(0xFF25342C),
+    divider: Color(0xFF2F4339),
     error: Color(0xFFF08A84),
     success: Color(0xFF7CC99E),
     warning: Color(0xFFE5BD6C),
-    userBubbleBg: Color(0xFF1A2D24),
+    userBubbleBg: Color(0xFF1E342A),
     bubbleUserOn: Color(0xFFECF2EE),
-    userBubbleBorder: Color(0xFF2F4F40),
+    userBubbleBorder: Color(0xFF3B6350),
   );
 
   static AppPalette resolve(AppThemeStyle style, Brightness brightness) {
@@ -397,29 +460,30 @@ abstract final class AppColors {
   AppColors._();
 
   // ── Default static tokens: Editorial Light ("Atelier Ivory") ──────────
-  static const Color background = Color(0xFFFAF8F4);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceElevated = Color(0xFFF3EFE7);
-  static const Color surfaceMuted = Color(0xFFEAE4DA);
-  static const Color primary = Color(0xFF18181D);
-  static const Color primaryDeep = Color(0xFF18181D);
-  static const Color primarySoft = Color(0xFFEFECE6);
-  static const Color secondary = Color(0xFF7A5616);
-  static const Color secondarySoft = Color(0xFFF5EFE2);
-  static const Color accent = Color(0xFFC45A42);
-  static const Color accentDeep = Color(0xFF9C3A25);
-  static const Color gold = Color(0xFFB58934);
-  static const Color goldText = Color(0xFF785614);
-  static const Color textPrimary = Color(0xFF141418);
-  static const Color textSecondary = Color(0xFF5A5652);
-  static const Color textOnPrimary = Color(0xFFFAF8F4);
-  static const Color divider = Color(0xFFE4DED4);
-  static const Color error = Color(0xFFB3342E);
-  static const Color success = Color(0xFF2D6B4A);
-  static const Color warning = Color(0xFF8F6114);
-  static const Color userBubbleBg = Color(0xFF1A191F);
-  static const Color bubbleUserOn = Color(0xFFFAF8F4);
-  static const Color userBubbleBorder = Color(0xFF1A191F);
+  static Color get background => AppPalettes.editorialLight.background;
+  static Color get surface => AppPalettes.editorialLight.surface;
+  static Color get surfaceElevated => AppPalettes.editorialLight.surfaceElevated;
+  static Color get surfaceMuted => AppPalettes.editorialLight.surfaceMuted;
+  static Color get primary => AppPalettes.editorialLight.primary;
+  static Color get primaryDeep => AppPalettes.editorialLight.primaryDeep;
+  static Color get primarySoft => AppPalettes.editorialLight.primarySoft;
+  static Color get secondary => AppPalettes.editorialLight.secondary;
+  static Color get secondarySoft => AppPalettes.editorialLight.secondarySoft;
+  static Color get accent => AppPalettes.editorialLight.accent;
+  static Color get accentDeep => AppPalettes.editorialLight.accentDeep;
+  static Color get gold => AppPalettes.editorialLight.gold;
+  static Color get goldText => AppPalettes.editorialLight.goldText;
+  static Color get textPrimary => AppPalettes.editorialLight.textPrimary;
+  static Color get textSecondary => AppPalettes.editorialLight.textSecondary;
+  static Color get textOnPrimary => AppPalettes.editorialLight.textOnPrimary;
+  static Color get divider => AppPalettes.editorialLight.divider;
+  static Color get error => AppPalettes.editorialLight.error;
+  static Color get success => AppPalettes.editorialLight.success;
+  static Color get warning => AppPalettes.editorialLight.warning;
+  static Color get userBubbleBg => AppPalettes.editorialLight.userBubbleBg;
+  static Color get bubbleUserOn => AppPalettes.editorialLight.bubbleUserOn;
+  static Color get userBubbleBorder =>
+      AppPalettes.editorialLight.userBubbleBorder;
 
   // ── Helper theme- & brightness-aware ──────────────────────────────────
   static AppPalette paletteOf(BuildContext context) {

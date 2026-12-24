@@ -52,7 +52,7 @@ bergeser).
 | ID | Severity | Area | Bukti | Status | Catatan |
 | --- | --- | --- | --- | --- | --- |
 | KI-16 | tinggi | Rilis | `android/app/build.gradle.kts`, `ios/Runner.xcodeproj/project.pbxproj`, `macos/Runner/Configs/AppInfo.xcconfig` | open | Application ID / Bundle Identifier masih `com.example.edge_chat` (Android) / `com.example.edgeChat` (iOS & macOS) dan release Android masih ditandatangani kunci debug. Wajib diganti sebelum publikasi. |
-| KI-17 | rendah | Privasi | `lib/core/design/app_theme.dart` (`GoogleFonts`) | open | Font diambil saat runtime (butuh jaringan, IP terkirim ke Google Fonts). Bundling font lokal menghilangkan ketergantungan ini. |
+| KI-17 | rendah | Privasi | `assets/fonts/`, `lib/core/design/tokens/text_styles.dart` | fixed | Seluruh 5 keluarga font OFL (`Inter`, `Newsreader`, `CormorantGaramond`, `Lora`, `Outfit`) dibundel lokal di `assets/fonts/` dan dependency `google_fonts` dihapus — aplikasi tidak lagi mengirim permintaan jaringan font. |
 
 ## 6. Historis
 

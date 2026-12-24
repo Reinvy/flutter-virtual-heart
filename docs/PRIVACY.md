@@ -38,7 +38,6 @@ Tidak ada akun, tidak ada sinkronisasi cloud, dan tidak ada backend/server aplik
 | Tujuan | Kapan | Data yang dikirim |
 | --- | --- | --- |
 | HuggingFace (`huggingface.co`) | saat mengunduh model LLM/STT/TTS lokal | permintaan HTTP file model; token Bearer bila diisi untuk model gated |
-| Google Fonts (`fonts.gstatic.com`/`fonts.googleapis.com`) | saat aplikasi memuat font | permintaan font (metadata permintaan standar) |
 | Endpoint Cloud BYOK LLM yang dikonfigurasi pengguna (Google, Anthropic/compat, OpenAI/compat) | **opsional**, hanya saat pengguna mengaktifkan mode Cloud BYOK, Test Connection, atau Fetch Models | system prompt (persona, mood, fakta memori, ringkasan), riwayat percakapan non-blocked, pesan terbaru, dan parameter generasi — dikirim **langsung dari perangkat** ke endpoint pilihan pengguna dengan API key milik pengguna |
 | Endpoint Cloud Speech yang dikonfigurasi pengguna (ElevenLabs, OpenAI/Groq, Google Gemini) | **opsional**, hanya saat pengguna memilih backend TTS/STT Cloud dan memutar/merekam suara | teks balasan (TTS) atau rekaman audio WAV sementara (STT) — dikirim **langsung dari perangkat** ke endpoint pilihan pengguna |
 
@@ -47,10 +46,8 @@ Tidak ada akun, tidak ada sinkronisasi cloud, dan tidak ada backend/server aplik
 - Pada **mode Cloud BYOK / Cloud Speech**: pemrosesan dan retensi data tunduk pada kebijakan
   privasi provider atau server self-hosted yang dipilih sendiri oleh pengguna. Tidak ada proxy
   atau server perantara VirtualHeart.
-- Tidak ada analytics, crash reporting, atau iklan.
-
-> Catatan: karena font diambil saat runtime, permintaan font dapat menyertakan IP pengguna ke
-> Google. Ini tercatat sebagai keterbatasan di `KNOWN_ISSUES.md`; solusinya adalah membundel font.
+- Tidak ada analytics, crash reporting, atau iklan. Seluruh 5 keluarga font UI/display dibundel
+  lokal di `assets/fonts/` sehingga tidak ada permintaan jaringan ke Google Fonts.
 
 ## 3. Izin OS
 

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
+import '../tokens/app_durations.dart';
 
 /// Mencegah penutupan aplikasi seketika saat tombol back ditekan di halaman akar.
 ///
@@ -22,7 +23,7 @@ class DoubleBackExitScope extends ConsumerStatefulWidget {
     this.canPop = false,
     this.onBackBlocked,
     this.onExit,
-    this.exitWindow = const Duration(seconds: 2),
+    this.exitWindow = AppDurations.doubleBackExitWindow,
     this.now,
   });
 
@@ -40,19 +41,38 @@ class DoubleBackExitScope extends ConsumerStatefulWidget {
 
 class DoubleBackExitScopeState extends ConsumerState<DoubleBackExitScope> {
   DateTime? _lastBackAt;
-  bool _hasPrompted = false;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _snackController;
+  ScaffoldMessengerState? _messenger;
 
   DateTime _currentTime() => widget.now?.call() ?? DateTime.now();
 
-  /// Mengatur ulang jendela konfirmasi keluar dan menyembunyikan SnackBar aktif.
+  @override
+  void dispose() {
+    final controller = _snackController;
+    final messenger = _messenger;
+    _snackController = null;
+    _messenger = null;
+    if (controller != null && messenger != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (messenger.mounted) controller.close();
+      });
+    }
+    super.dispose();
+  }
+
+  void _closeOwnSnackBar() {
+    final controller = _snackController;
+    final messenger = _messenger;
+    _snackController = null;
+    _messenger = null;
+    if (controller == null || messenger == null || !messenger.mounted) return;
+    controller.close();
+  }
+
+  /// Mengatur ulang jendela konfirmasi keluar dan menyembunyikan SnackBar milik sendiri.
   void reset() {
     _lastBackAt = null;
-    if (_hasPrompted && mounted) {
-      _hasPrompted = false;
-      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
-    } else {
-      _hasPrompted = false;
-    }
+    _closeOwnSnackBar();
   }
 
   void _handlePopInvoked(bool didPop, Object? _) {
@@ -65,25 +85,37 @@ class DoubleBackExitScopeState extends ConsumerState<DoubleBackExitScope> {
 
     final now = _currentTime();
     final previous = _lastBackAt;
-    if (previous != null && now.difference(previous) <= widget.exitWindow) {
-      reset();
-      final exit = widget.onExit ?? SystemNavigator.pop;
-      unawaited(exit());
-      return;
+    if (previous != null) {
+      final diff = now.difference(previous);
+      if (!diff.isNegative && diff <= widget.exitWindow) {
+        reset();
+        final exit = widget.onExit ?? SystemNavigator.pop;
+        unawaited(exit());
+        return;
+      }
     }
 
     _lastBackAt = now;
-    _hasPrompted = true;
+    _closeOwnSnackBar();
     final strings = ref.read(appStringsProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(strings.exitBackAgainPrompt),
-          duration: widget.exitWindow,
-        ),
-      );
+    if (messenger == null) return;
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        content: Text(strings.exitBackAgainPrompt),
+        duration: widget.exitWindow,
+      ),
+    );
+    _messenger = messenger;
+    _snackController = controller;
+    unawaited(
+      controller.closed.then((_) {
+        if (identical(_snackController, controller)) {
+          _snackController = null;
+          _messenger = null;
+        }
+      }),
+    );
   }
 
   @override

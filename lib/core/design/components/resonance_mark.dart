@@ -8,18 +8,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tokens/app_colors.dart';
 import '../tokens/app_durations.dart';
+import '../tokens/app_effects.dart';
 
 class ResonanceMark extends StatefulWidget {
   const ResonanceMark({
     super.key,
     this.size = 96,
     this.icon,
+    this.iconColor,
+    this.semanticLabel,
     this.animate = false,
     this.subtleRing = true,
   });
 
   final double size;
   final IconData? icon;
+  final Color? iconColor;
+  final String? semanticLabel;
   final bool animate;
   final bool subtleRing;
 
@@ -79,7 +84,6 @@ class _ResonanceMarkState extends State<ResonanceMark>
         secondary: widget.subtleRing
             ? palette.secondary.withValues(alpha: 0.72)
             : palette.secondary,
-        surface: scheme.surface,
         outline: scheme.outlineVariant,
         hasIcon: widget.icon != null,
       ),
@@ -89,7 +93,9 @@ class _ResonanceMarkState extends State<ResonanceMark>
       alignment: Alignment.center,
       children: [
         if (_motionOk)
-          RotationTransition(turns: _controller, child: rings)
+          RepaintBoundary(
+            child: RotationTransition(turns: _controller, child: rings),
+          )
         else
           rings,
         if (widget.icon != null)
@@ -99,12 +105,12 @@ class _ResonanceMarkState extends State<ResonanceMark>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: scheme.surface,
-              border: Border.all(color: scheme.outlineVariant, width: 1),
+              border: Border.fromBorderSide(AppBorders.hairline(context)),
             ),
             child: Icon(
               widget.icon,
               size: math.max(14, size * 0.22),
-              color: palette.primaryDeep,
+              color: widget.iconColor ?? palette.primaryDeep,
             ),
           )
         else
@@ -119,9 +125,15 @@ class _ResonanceMarkState extends State<ResonanceMark>
       ],
     );
 
-    return ExcludeSemantics(
-      child: SizedBox.square(dimension: size, child: content),
-    );
+    final box = SizedBox.square(dimension: size, child: content);
+    if (widget.semanticLabel != null) {
+      return Semantics(
+        label: widget.semanticLabel,
+        image: true,
+        child: ExcludeSemantics(child: box),
+      );
+    }
+    return ExcludeSemantics(child: box);
   }
 }
 
@@ -129,14 +141,12 @@ class _ResonancePainter extends CustomPainter {
   _ResonancePainter({
     required this.primary,
     required this.secondary,
-    required this.surface,
     required this.outline,
     required this.hasIcon,
   });
 
   final Color primary;
   final Color secondary;
-  final Color surface;
   final Color outline;
   final bool hasIcon;
 
@@ -178,7 +188,6 @@ class _ResonancePainter extends CustomPainter {
   bool shouldRepaint(_ResonancePainter oldDelegate) =>
       oldDelegate.primary != primary ||
       oldDelegate.secondary != secondary ||
-      oldDelegate.surface != surface ||
       oldDelegate.outline != outline ||
       oldDelegate.hasIcon != hasIcon;
 }

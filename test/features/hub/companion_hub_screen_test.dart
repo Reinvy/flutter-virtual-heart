@@ -144,7 +144,7 @@ void main() {
     expect(find.text('Luna'), findsOneWidget);
 
     const starter1 =
-        'Ceritakan harimu hari ini, apakah ada hal kecil yang menyenangkan?';
+        'Ceritakan harimu, apakah ada hal kecil yang menyenangkan?';
     expect(find.text(starter1), findsOneWidget);
 
     await tester.scrollUntilVisible(

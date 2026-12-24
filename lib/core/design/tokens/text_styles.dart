@@ -1,19 +1,34 @@
-// Design tokens — Tipografi Adaptif Tema (docs/DESIGN.md §2.2)
+// Design tokens — Tipografi Adaptif Tema (docs/DESIGN.md §3)
 //
+// Seluruh font dibundel lokal di `assets/fonts/` (100% offline, tanpa HTTP
+// request ke Google Fonts, nol alokasi runtime).
 // Display/Headings beradaptasi dengan preset tema aktif:
 //   - editorial → Newsreader
-//   - romantic  → Cormorant Garamond
+//   - romantic  → CormorantGaramond (+1sp untuk keterbacaan serif halus)
 //   - classic   → Lora
 //   - botanical → Outfit
 // Body/UI: Inter (bersih, netral, nyaman dibaca panjang).
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../models/app_settings.dart';
 import 'app_colors.dart';
 
 abstract final class AppTextStyles {
   AppTextStyles._();
+
+  static const String bodyFamily = 'Inter';
+  static const List<String> _sansFallback = ['sans-serif'];
+  static const List<String> _serifFallback = ['Georgia', 'serif'];
+
+  static String displayFamilyForStyle(AppThemeStyle style) => switch (style) {
+    AppThemeStyle.editorial => 'Newsreader',
+    AppThemeStyle.romantic => 'CormorantGaramond',
+    AppThemeStyle.classic => 'Lora',
+    AppThemeStyle.botanical => 'Outfit',
+  };
+
+  static List<String> _displayFallback(AppThemeStyle style) =>
+      style == AppThemeStyle.botanical ? _sansFallback : _serifFallback;
 
   static TextStyle _displayFont(
     AppThemeStyle style, {
@@ -23,36 +38,37 @@ abstract final class AppTextStyles {
     double? letterSpacing,
     Color? color,
   }) {
-    return switch (style) {
-      AppThemeStyle.editorial => GoogleFonts.newsreader(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-      ),
-      AppThemeStyle.romantic => GoogleFonts.cormorantGaramond(
-        fontSize: fontSize + 2,
-        fontWeight: fontWeight,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-      ),
-      AppThemeStyle.classic => GoogleFonts.lora(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-      ),
-      AppThemeStyle.botanical => GoogleFonts.outfit(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        height: height,
-        letterSpacing: letterSpacing,
-        color: color,
-      ),
-    };
+    final adjustedSize =
+        style == AppThemeStyle.romantic ? fontSize + 1 : fontSize;
+    return TextStyle(
+      fontFamily: displayFamilyForStyle(style),
+      fontFamilyFallback: _displayFallback(style),
+      fontSize: adjustedSize,
+      fontWeight: fontWeight,
+      height: height,
+      letterSpacing: letterSpacing,
+      color: color,
+    );
+  }
+
+  static TextStyle _bodyFont({
+    required double fontSize,
+    required FontWeight fontWeight,
+    required double height,
+    double? letterSpacing,
+    List<FontFeature>? fontFeatures,
+    Color? color,
+  }) {
+    return TextStyle(
+      fontFamily: bodyFamily,
+      fontFamilyFallback: _sansFallback,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      height: height,
+      letterSpacing: letterSpacing,
+      fontFeatures: fontFeatures,
+      color: color,
+    );
   }
 
   static AppThemeStyle _styleOf(BuildContext context) =>
@@ -185,7 +201,7 @@ abstract final class AppTextStyles {
   // ── Inter (body / UI) ─────────────────────────────────────────────────
 
   /// Teks body besar — 15sp Regular.
-  static TextStyle bodyLarge({Color? color}) => GoogleFonts.inter(
+  static TextStyle bodyLarge({Color? color}) => _bodyFont(
     fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.55,
@@ -193,7 +209,7 @@ abstract final class AppTextStyles {
   );
 
   /// Teks body umum — 14sp Regular.
-  static TextStyle bodyMedium({Color? color}) => GoogleFonts.inter(
+  static TextStyle bodyMedium({Color? color}) => _bodyFont(
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 1.5,
@@ -201,7 +217,7 @@ abstract final class AppTextStyles {
   );
 
   /// Teks bantu kecil — 12.5sp Regular.
-  static TextStyle bodySmall({Color? color}) => GoogleFonts.inter(
+  static TextStyle bodySmall({Color? color}) => _bodyFont(
     fontSize: 12.5,
     fontWeight: FontWeight.w400,
     height: 1.45,
@@ -209,15 +225,10 @@ abstract final class AppTextStyles {
   );
 
   /// Teks chat — 15sp Regular.
-  static TextStyle bubbleText({Color? color}) => GoogleFonts.inter(
-    fontSize: 15,
-    fontWeight: FontWeight.w400,
-    height: 1.55,
-    color: color,
-  );
+  static TextStyle bubbleText({Color? color}) => bodyLarge(color: color);
 
   /// Label settings — 15sp SemiBold.
-  static TextStyle settingsLabel({Color? color}) => GoogleFonts.inter(
+  static TextStyle settingsLabel({Color? color}) => _bodyFont(
     fontSize: 15,
     fontWeight: FontWeight.w600,
     height: 1.35,
@@ -225,7 +236,7 @@ abstract final class AppTextStyles {
   );
 
   /// Judul UI besar — 18sp SemiBold.
-  static TextStyle titleLarge({Color? color}) => GoogleFonts.inter(
+  static TextStyle titleLarge({Color? color}) => _bodyFont(
     fontSize: 18,
     fontWeight: FontWeight.w600,
     height: 1.3,
@@ -233,7 +244,7 @@ abstract final class AppTextStyles {
   );
 
   /// Label UI kecil — 13sp SemiBold.
-  static TextStyle titleSmall({Color? color}) => GoogleFonts.inter(
+  static TextStyle titleSmall({Color? color}) => _bodyFont(
     fontSize: 13,
     fontWeight: FontWeight.w600,
     height: 1.35,
@@ -241,7 +252,7 @@ abstract final class AppTextStyles {
   );
 
   /// Hint input — 15sp Regular.
-  static TextStyle inputHint({Color? color}) => GoogleFonts.inter(
+  static TextStyle inputHint({Color? color}) => _bodyFont(
     fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.4,
@@ -249,7 +260,7 @@ abstract final class AppTextStyles {
   );
 
   /// Label tombol — 15sp SemiBold.
-  static TextStyle button({Color? color}) => GoogleFonts.inter(
+  static TextStyle button({Color? color}) => _bodyFont(
     fontSize: 15,
     fontWeight: FontWeight.w600,
     height: 1.2,
@@ -258,7 +269,7 @@ abstract final class AppTextStyles {
   );
 
   /// Mood indicator — 12.5sp Medium.
-  static TextStyle moodIndicator({Color? color}) => GoogleFonts.inter(
+  static TextStyle moodIndicator({Color? color}) => _bodyFont(
     fontSize: 12.5,
     fontWeight: FontWeight.w500,
     height: 1.3,
@@ -266,7 +277,7 @@ abstract final class AppTextStyles {
   );
 
   /// Timestamp — 11sp Medium dengan angka tabular.
-  static TextStyle timestamp({Color? color}) => GoogleFonts.inter(
+  static TextStyle timestamp({Color? color}) => _bodyFont(
     fontSize: 11,
     fontWeight: FontWeight.w500,
     height: 1.2,
@@ -275,7 +286,7 @@ abstract final class AppTextStyles {
   );
 
   /// Label section uppercase — 11sp Bold, letterSpacing 1.2.
-  static TextStyle sectionLabel({Color? color}) => GoogleFonts.inter(
+  static TextStyle sectionLabel({Color? color}) => _bodyFont(
     fontSize: 11,
     fontWeight: FontWeight.w700,
     height: 1.2,
@@ -284,7 +295,7 @@ abstract final class AppTextStyles {
   );
 
   /// Caption — 12sp Medium dengan angka tabular.
-  static TextStyle caption({Color? color}) => GoogleFonts.inter(
+  static TextStyle caption({Color? color}) => _bodyFont(
     fontSize: 12,
     fontWeight: FontWeight.w500,
     height: 1.4,
@@ -293,7 +304,7 @@ abstract final class AppTextStyles {
   );
 
   /// Badge — 10.5sp Bold dengan angka tabular.
-  static TextStyle badge({Color? color}) => GoogleFonts.inter(
+  static TextStyle badge({Color? color}) => _bodyFont(
     fontSize: 10.5,
     fontWeight: FontWeight.w700,
     height: 1.2,

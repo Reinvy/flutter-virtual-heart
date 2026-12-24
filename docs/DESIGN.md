@@ -46,8 +46,9 @@ Aturan:
   `accentDeepFor`, `secondaryFor`, `goldFor`, `goldTextFor`, `userBubbleBgFor`,
   `bubbleUserOnFor`, `userBubbleBorderFor`, `successFor`, `errorFor`, `textSecondaryFor`,
   `backgroundFor`, `surfaceFor`, `surfaceElevatedFor`, `dividerFor`.
-- Seluruh pasangan teks/permukaan di semua 8 palet wajib memenuhi kontras **≥ 4.5:1** (dijaga
-  oleh `test/core/design_contrast_test.dart`).
+- Seluruh pasangan teks/permukaan di semua 8 palet wajib memenuhi kontras **≥ 4.5:1**, dan kontrol
+  non-teks (`outline`/border input, thumb vs track `Switch`) memenuhi WCAG 1.4.11 **≥ 3.0:1**
+  (dijaga oleh `test/core/design_contrast_test.dart`).
 
 ## 2. Garis & Bingkai (`AppBorders`)
 
@@ -62,7 +63,8 @@ Tanpa gradien berat dan tanpa drop shadow.
 ## 3. Tipografi (`AppTextStyles`)
 
 Display/heading otomatis mengikuti `AppColors.paletteOf(context).style` (atau `*ForStyle(style)`
-di `AppTheme.lightFor` / `AppTheme.darkFor`). Body/UI memakai **Inter** via `google_fonts`.
+di `AppTheme.lightFor` / `AppTheme.darkFor`). Seluruh 5 keluarga font OFL (`Inter`, `Newsreader`,
+`CormorantGaramond` +1sp, `Lora`, `Outfit`) dibundel lokal di `assets/fonts/` tanpa runtime fetch.
 
 | Helper | Ukuran/berat/tinggi | Dipakai untuk |
 | --- | --- | --- |
@@ -125,7 +127,7 @@ statis (`ResonanceMark`, `_BootHairline`, `_PulseSquare`, pulse mic).
 | `AppScaffold` | kelas | `Stack[AppBackground, Scaffold transparan]`; mendukung `bottomNavigationBar` |
 | `AppContent` | kelas | `Center > ConstrainedBox(maxWidth) > Padding(pageGutter)` |
 | `AppBackground` | kelas | kanvas `palette.background` + radial sheen sudut statis 6% |
-| `MainShellScaffold` | kelas | dock bawah hairline 4-tab (Hub, Chat, Memory, Settings), sinkron ke `activeShellTabProvider` |
+| `MainShellScaffold` | kelas | dock bawah hairline 4-tab (<600dp) atau `NavigationRail` (>=600dp), sinkron ke `activeShellTabProvider` |
 | `ResonanceMark` | kelas | emblem orbital dual-ring 1.25px + titik/ikon pusat; rotasi opsional |
 | `AppIconBadge` | kelas | ikon dalam bingkai `radiusSm` 8 + hairline border |
 | `appSheetHandle` / `appSheetHeader` | fungsi | handle 32×3 + judul sheet + tombol tutup |

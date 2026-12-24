@@ -2,9 +2,9 @@
 //
 // Membangun ThemeData lengkap per kombinasi (AppThemeStyle, Brightness)
 // dengan AppPalette sebagai ThemeExtension dan tipografi adaptif tema.
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_settings.dart';
 import 'tokens/app_colors.dart';
@@ -54,7 +54,10 @@ abstract final class AppTheme {
         surfaceContainerHigh: palette.surfaceMuted,
         surfaceContainerHighest: palette.surfaceMuted,
         onSurfaceVariant: palette.textSecondary,
-        outline: palette.textSecondary.withValues(alpha: 0.45),
+        outline: Color.alphaBlend(
+          palette.textSecondary.withValues(alpha: 0.72),
+          palette.surface,
+        ),
         outlineVariant: palette.divider,
         shadow: const Color(0x14000000),
         scrim: const Color(0x66000000),
@@ -100,7 +103,10 @@ abstract final class AppTheme {
         surfaceContainerHigh: palette.surfaceMuted,
         surfaceContainerHighest: palette.surfaceMuted,
         onSurfaceVariant: palette.textSecondary,
-        outline: palette.textSecondary.withValues(alpha: 0.5),
+        outline: Color.alphaBlend(
+          palette.textSecondary.withValues(alpha: 0.66),
+          palette.surface,
+        ),
         outlineVariant: palette.divider,
         shadow: const Color(0x66000000),
         scrim: const Color(0xAA000000),
@@ -156,7 +162,7 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        toolbarHeight: 60,
+        toolbarHeight: AppSizes.appBarHeight,
         titleTextStyle: AppTextStyles.headingSmallForStyle(
           style,
           color: textColor,
@@ -165,6 +171,9 @@ abstract final class AppTheme {
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: statusBarBrightness,
+          statusBarBrightness: palette.brightness,
+          systemNavigationBarColor: palette.surface,
+          systemNavigationBarIconBrightness: statusBarBrightness,
         ),
       ),
 
@@ -182,29 +191,46 @@ abstract final class AppTheme {
         filled: true,
         fillColor: colorScheme.surfaceContainerLow,
         hintStyle: AppTextStyles.bodyMedium(color: subtleColor),
+        labelStyle: AppTextStyles.bodyMedium(color: subtleColor),
+        helperStyle: AppTextStyles.caption(color: subtleColor),
+        errorStyle: AppTextStyles.caption(color: colorScheme.error),
+        counterStyle: AppTextStyles.timestamp(color: subtleColor),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSizes.spaceMd,
           vertical: AppSizes.spaceMd,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderSide: BorderSide(color: colorScheme.outline),
         ),
         enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+          borderSide: BorderSide(color: colorScheme.outline),
+        ),
+        disabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusMd),
           borderSide: BorderSide(color: colorScheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+          borderSide: BorderSide(
+            color: colorScheme.primary,
+            width: AppSizes.borderFocused,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-          borderSide: BorderSide(color: colorScheme.error, width: 1),
+          borderSide: BorderSide(
+            color: colorScheme.error,
+            width: AppSizes.borderHairline,
+          ),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-          borderSide: BorderSide(color: colorScheme.error, width: 1.5),
+          borderSide: BorderSide(
+            color: colorScheme.error,
+            width: AppSizes.borderFocused,
+          ),
         ),
       ),
 
@@ -216,29 +242,43 @@ abstract final class AppTheme {
           disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
           elevation: 0,
           minimumSize: const Size(0, AppSizes.controlHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageGutter,
+            vertical: AppSizes.spaceSm,
+          ),
           shape: controlShape,
-          textStyle: AppTextStyles.button(color: colorScheme.onPrimary),
+          textStyle: AppTextStyles.button(),
         ),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: colorScheme.onSurface,
-          side: BorderSide(color: colorScheme.outlineVariant, width: 1.2),
+          disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
+          side: BorderSide(
+            color: colorScheme.outline,
+            width: AppSizes.borderHairline,
+          ),
           minimumSize: const Size(0, AppSizes.controlHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageGutter,
+            vertical: AppSizes.spaceSm,
+          ),
           shape: controlShape,
-          textStyle: AppTextStyles.button(color: colorScheme.onSurface),
+          textStyle: AppTextStyles.button(),
         ),
       ),
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: palette.primaryDeep,
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          textStyle: AppTextStyles.button(color: palette.primaryDeep),
+          disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
+          minimumSize: const Size(0, AppSizes.touchTarget),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.spaceSm,
+            vertical: AppSizes.spaceXs,
+          ),
+          textStyle: AppTextStyles.button(),
         ),
       ),
 
@@ -260,6 +300,8 @@ abstract final class AppTheme {
         backgroundColor: colorScheme.surface,
         selectedColor: colorScheme.primaryContainer,
         disabledColor: colorScheme.surfaceContainerHighest,
+        elevation: 0,
+        pressElevation: 0,
         side: BorderSide(color: colorScheme.outlineVariant),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusSm),
@@ -268,6 +310,8 @@ abstract final class AppTheme {
         secondaryLabelStyle: AppTextStyles.titleSmall(
           color: colorScheme.onPrimaryContainer,
         ),
+        checkmarkColor: colorScheme.onPrimaryContainer,
+        deleteIconColor: colorScheme.onSurfaceVariant,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSizes.spaceSm,
           vertical: AppSizes.spaceXxs,
@@ -276,14 +320,48 @@ abstract final class AppTheme {
 
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withValues(alpha: 0.38);
+          }
           if (states.contains(WidgetState.selected)) return colorScheme.onPrimary;
-          return colorScheme.outline;
+          return colorScheme.onSurfaceVariant;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.onSurface.withValues(alpha: 0.12);
+          }
           if (states.contains(WidgetState.selected)) return colorScheme.primary;
-          return colorScheme.surfaceContainerHighest;
+          return colorScheme.surfaceContainerHigh;
         }),
-        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colorScheme.outlineVariant;
+          }
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return colorScheme.outline;
+        }),
+      ),
+
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(colorScheme.outline),
+        radius: const Radius.circular(AppSizes.radiusFull),
+        thickness: const WidgetStatePropertyAll(4),
+      ),
+
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colorScheme.surface,
+        indicatorColor: colorScheme.primaryContainer,
+        selectedIconTheme: IconThemeData(color: colorScheme.primary, size: 22),
+        unselectedIconTheme: IconThemeData(
+          color: colorScheme.onSurfaceVariant,
+          size: 22,
+        ),
+        selectedLabelTextStyle: AppTextStyles.caption(
+          color: colorScheme.primary,
+        ).copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelTextStyle: AppTextStyles.caption(
+          color: colorScheme.onSurfaceVariant,
+        ),
       ),
 
       listTileTheme: ListTileThemeData(
@@ -331,6 +409,10 @@ abstract final class AppTheme {
         contentTextStyle: AppTextStyles.bodyMedium(
           color: colorScheme.onInverseSurface,
         ),
+        actionTextColor: palette.brightness == Brightness.light
+            ? const Color(0xFFEDD49C)
+            : const Color(0xFF6B480C),
+        elevation: 0,
         behavior: SnackBarBehavior.floating,
         insetPadding: const EdgeInsets.all(AppSizes.spaceMd),
         shape: RoundedRectangleBorder(
@@ -341,6 +423,7 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusCard),
           side: BorderSide(color: colorScheme.outlineVariant),
@@ -354,18 +437,40 @@ abstract final class AppTheme {
 
       timePickerTheme: TimePickerThemeData(
         backgroundColor: colorScheme.surface,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSizes.radiusCard),
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerLow,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurface,
         ),
         hourMinuteTextStyle: AppTextStyles.displayLargeForStyle(
           style,
           color: textColor,
         ),
-        dayPeriodTextStyle: AppTextStyles.bodyMedium(color: textColor),
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colorScheme.primaryContainer
+              : colorScheme.surfaceContainerLow,
+        ),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurfaceVariant,
+        ),
+        dayPeriodBorderSide: BorderSide(color: colorScheme.outlineVariant),
+        dayPeriodTextStyle: AppTextStyles.bodyMedium(),
         dialHandColor: colorScheme.primary,
         dialBackgroundColor: colorScheme.surfaceContainerHighest,
         entryModeIconColor: colorScheme.primary,
-        dayPeriodColor: colorScheme.surfaceContainerHigh,
         helpTextStyle: AppTextStyles.caption(color: subtleColor),
       ),
 

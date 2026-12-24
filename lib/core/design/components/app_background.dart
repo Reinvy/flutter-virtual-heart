@@ -1,4 +1,4 @@
-// Komponen shared — latar aplikasi datar dengan sheen sudut minimal.
+// Komponen shared — latar aplikasi datar dengan sheen sudut minimal (RTL-aware).
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens/app_colors.dart';
@@ -19,9 +19,9 @@ class AppBackground extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               ColoredBox(color: palette.background),
-              Positioned(
+              PositionedDirectional(
                 top: -140,
-                right: -100,
+                end: -100,
                 child: SizedBox(
                   width: 320,
                   height: 320,

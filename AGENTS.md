@@ -89,12 +89,12 @@ Aturan dependensi:
 5. **Panggilan engine AI & Genkit hanya di** `services/ai/`, `services/tts_service.dart`,
    `services/stt_service.dart`. Widget tidak pernah memanggil engine/plugin AI, Genkit, atau HTTP
    langsung.
-6. **Jaringan hanya untuk**: unduhan model lokal (HuggingFace), unduhan font Google Fonts, serta
-   — secara opsional bila pengguna mengaktifkan mode Cloud BYOK atau Cloud Speech — permintaan
-   langsung dari perangkat ke endpoint provider BYOK yang dikonfigurasi pengguna. Pada mode Lokal
-   penuh, chat, memori, persona, dan mood **tidak boleh** dikirim keluar. Seluruh API key BYOK
-   disimpan terenkripsi lewat `SecretStore` (`flutter_secure_storage`) dan tidak boleh di-log atau
-   masuk ekspor chat.
+6. **Jaringan hanya untuk**: unduhan model lokal (HuggingFace), serta — secara opsional bila
+   pengguna mengaktifkan mode Cloud BYOK atau Cloud Speech — permintaan langsung dari perangkat
+   ke endpoint provider BYOK yang dikonfigurasi pengguna. Seluruh font UI/display dibundel lokal
+   di `assets/fonts/` (tanpa jaringan). Pada mode Lokal penuh, chat, memori, persona, dan mood
+   **tidak boleh** dikirim keluar. Seluruh API key BYOK disimpan terenkripsi lewat `SecretStore`
+   (`flutter_secure_storage`) dan tidak boleh di-log atau masuk ekspor chat.
 7. **Error lewat `AppLogger`.** Tidak ada `print`/`debugPrint` di luar `core/errors/app_logger.dart`.
 8. **Test wajib** untuk perilaku baru (fungsi murni/controller/router/DB); `make check` harus
    lulus sebelum PR. Jangan menambah test yang hanya menguji wiring/mock echo.

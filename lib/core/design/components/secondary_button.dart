@@ -1,11 +1,11 @@
-// Komponen shared — SecondaryButton & GhostButton (docs/DESIGN.md §3.1)
+// Komponen shared — SecondaryButton & GhostButton (docs/DESIGN.md §6)
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens/app_colors.dart';
 import '../tokens/app_sizes.dart';
 import '../tokens/text_styles.dart';
 
-/// Tombol sekunder: border hairline 1px, radiusControl (12), tinggi 50.
+/// Tombol sekunder: border hairline 1px kontras tinggi, radiusControl (12), tinggi 50.
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({
     super.key,
@@ -46,16 +46,16 @@ class SecondaryButton extends StatelessWidget {
         disabledForegroundColor: contentColor,
         side: BorderSide(
           color: enabled ? scheme.outline : scheme.outlineVariant,
-          width: 1,
+          width: AppSizes.borderHairline,
         ),
         elevation: 0,
-        minimumSize: const Size.fromHeight(AppSizes.controlHeight),
+        minimumSize: const Size(0, AppSizes.controlHeight),
         padding: const EdgeInsets.symmetric(
-          horizontal: 20,
+          horizontal: AppSizes.pageGutter,
           vertical: AppSizes.spaceSm,
         ),
         shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: AppTextStyles.button(color: contentColor),
+        textStyle: AppTextStyles.button(),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -73,7 +73,7 @@ class SecondaryButton extends StatelessWidget {
   }
 }
 
-/// Tombol tersier: tanpa fill, teks primaryDeep yang kontras.
+/// Tombol tersier: tanpa fill, teks primaryDeep yang kontras, minimal 48dp.
 class GhostButton extends StatelessWidget {
   const GhostButton({
     super.key,
@@ -98,7 +98,12 @@ class GhostButton extends StatelessWidget {
         foregroundColor: effective,
         minimumSize: const Size(0, AppSizes.touchTarget),
       ),
-      child: Text(label, style: AppTextStyles.button(color: effective)),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyles.button(color: effective),
+      ),
     );
   }
 }

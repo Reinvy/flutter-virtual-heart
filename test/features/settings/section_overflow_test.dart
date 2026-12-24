@@ -88,7 +88,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('TAMPILAN'), findsOneWidget);
-    expect(find.text('BAHASA AI'), findsOneWidget);
+    expect(find.text('BAHASA APLIKASI & AI'), findsOneWidget);
     expect(find.text('MODEL AI'), findsOneWidget);
   });
 

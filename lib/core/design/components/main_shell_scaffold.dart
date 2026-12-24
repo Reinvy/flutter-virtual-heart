@@ -1,14 +1,22 @@
 // Komponen shared — shell navigasi 4-tab (Hub, Chat, Memory, Settings).
-import 'package:material_ui/material_ui.dart';
+//
+// Adaptif: dock bawah hairline pada ponsel (<600dp) dan NavigationRail pada
+// layar lebar (>=600dp). Mendukung TalkBack/VoiceOver, ripple Material, skala
+// teks hingga 2.0x tanpa overflow, dan pengurangan animasi.
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_strings.dart';
 import '../active_shell_tab_provider.dart';
 import '../tokens/app_durations.dart';
+import '../tokens/app_effects.dart';
 import '../tokens/app_sizes.dart';
-import 'double_back_exit_scope.dart';
 import '../tokens/text_styles.dart';
+import 'double_back_exit_scope.dart';
 
 class MainShellScaffold extends ConsumerStatefulWidget {
   const MainShellScaffold({super.key, required this.navigationShell});
@@ -33,20 +41,23 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.navigationShell.currentIndex !=
         widget.navigationShell.currentIndex) {
+      _backExitKey.currentState?.reset();
       _syncActiveTab();
     }
   }
 
   void _syncActiveTab() {
-    final index = widget.navigationShell.currentIndex;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(activeShellTabProvider.notifier).setTab(index);
+      ref
+          .read(activeShellTabProvider.notifier)
+          .setTab(widget.navigationShell.currentIndex);
     });
   }
 
   void _onTapTab(int index) {
     if (index != widget.navigationShell.currentIndex) {
+      unawaited(HapticFeedback.selectionClick());
       _backExitKey.currentState?.reset();
     }
     ref.read(activeShellTabProvider.notifier).setTab(index);
@@ -94,37 +105,86 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
         }
         return false;
       },
-      child: Scaffold(
-        body: widget.navigationShell,
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            border: Border(
-              top: BorderSide(color: scheme.outlineVariant, width: 1),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 64,
-              child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final useRail = constraints.maxWidth >= AppSizes.breakpointTablet;
+          if (useRail) {
+            return Scaffold(
+              body: Row(
                 children: [
-                  for (int i = 0; i < tabs.length; i++)
-                    Expanded(
-                      child: _ShellTabItem(
-                        key: ValueKey('shell-tab-$i'),
-                        icon: tabs[i].icon,
-                        activeIcon: tabs[i].activeIcon,
-                        label: tabs[i].label,
-                        selected: i == currentIndex,
-                        onTap: () => _onTapTab(i),
-                      ),
+                  SafeArea(
+                    right: false,
+                    child: NavigationRail(
+                      selectedIndex: currentIndex,
+                      onDestinationSelected: _onTapTab,
+                      labelType: NavigationRailLabelType.all,
+                      minWidth: 76,
+                      destinations: [
+                        for (int i = 0; i < tabs.length; i++)
+                          NavigationRailDestination(
+                            icon: KeyedSubtree(
+                              key: ValueKey('shell-tab-$i'),
+                              child: Icon(tabs[i].icon),
+                            ),
+                            selectedIcon: KeyedSubtree(
+                              key: ValueKey('shell-tab-$i'),
+                              child: Icon(tabs[i].activeIcon),
+                            ),
+                            label: Text(
+                              tabs[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
                     ),
+                  ),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: scheme.outlineVariant,
+                  ),
+                  Expanded(child: widget.navigationShell),
                 ],
               ),
+            );
+          }
+
+          return Scaffold(
+            body: widget.navigationShell,
+            bottomNavigationBar: Material(
+              color: scheme.surface,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: AppBorders.hairline(context)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSizes.navBarHeight,
+                    ),
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < tabs.length; i++)
+                          Expanded(
+                            child: _ShellTabItem(
+                              key: ValueKey('shell-tab-$i'),
+                              icon: tabs[i].icon,
+                              activeIcon: tabs[i].activeIcon,
+                              label: tabs[i].label,
+                              selected: i == currentIndex,
+                              onTap: () => _onTapTab(i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -150,34 +210,43 @@ class _ShellTabItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
       label: label,
-      child: ExcludeSemantics(
-        child: InkWell(
-          onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: ExcludeSemantics(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: AppDurations.durationFast,
-                  width: selected ? 28 : 0,
-                  height: 2,
-                  margin: const EdgeInsets.only(bottom: 6),
-                  decoration: BoxDecoration(
-                    color: selected ? scheme.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSizes.spaceXs,
+                horizontal: AppSizes.spaceXxs,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedContainer(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : AppDurations.durationFast,
+                    curve: AppDurations.curveStandard,
+                    width: selected ? 28 : 0,
+                    height: 2,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: selected ? scheme.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+                    ),
                   ),
-                ),
-                Icon(selected ? activeIcon : icon, size: 22, color: color),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
+                  Icon(selected ? activeIcon : icon, size: 22, color: color),
+                  const SizedBox(height: AppSizes.spaceXxs),
+                  Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -187,8 +256,8 @@ class _ShellTabItem extends StatelessWidget {
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
