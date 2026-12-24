@@ -41,6 +41,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _onPageChanged(int page) => setState(() => _currentPage = page);
 
+  void _goToPage(int index) {
+    if (_finishing || !_controller.hasClients) return;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (reducedMotion) {
+      _controller.jumpToPage(index);
+    } else {
+      _controller.animateToPage(
+        index,
+        duration: AppDurations.durationSlow,
+        curve: AppDurations.curveEmotive,
+      );
+    }
+  }
+
   void _next() {
     if (_finishing) return;
     HapticFeedback.lightImpact();
@@ -48,11 +62,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ? (_controller.page?.round() ?? _currentPage)
         : _currentPage;
     if (current < 2) {
-      _controller.animateToPage(
-        current + 1,
-        duration: AppDurations.durationSlow,
-        curve: AppDurations.curveEmotive,
-      );
+      _goToPage(current + 1);
     } else {
       _finish();
     }
@@ -60,6 +70,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _finish() {
     if (_finishing) return;
+    HapticFeedback.lightImpact();
     _finishing = true;
     final settings = ref.read(appSettingsProvider);
     ref
@@ -99,10 +110,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ? (_controller.page?.round() ?? _currentPage)
             : _currentPage;
         if (current > 0) {
-          _controller.previousPage(
-            duration: AppDurations.durationSlow,
-            curve: AppDurations.curveEmotive,
-          );
+          _goToPage(current - 1);
           return true;
         }
         return false;
@@ -140,12 +148,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ),
                   ),
                   const Spacer(),
-                  if (!isLast)
-                    GhostButton(
+                  Visibility(
+                    visible: !isLast,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: GhostButton(
                       label: strings.onboardingSkip,
-                      onPressed: _finish,
+                      onPressed: isLast ? null : _finish,
                       color: scheme.onSurfaceVariant,
                     ),
+                  ),
                 ],
               ),
             ),
@@ -166,22 +179,41 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
                 pages.length,
-                (i) => AnimatedContainer(
-                  duration: AppDurations.durationNormal,
-                  curve: AppDurations.curveStandard,
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: i == _currentPage ? 32 : 12,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i == _currentPage
-                        ? scheme.primary
-                        : scheme.outlineVariant,
+                (i) => Semantics(
+                  button: true,
+                  selected: i == _currentPage,
+                  label: strings.onboardingStep(i + 1, pages.length),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _goToPage(i);
+                    },
                     borderRadius: BorderRadius.circular(AppSizes.radiusFull),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 16,
+                      ),
+                      child: AnimatedContainer(
+                        duration: AppDurations.durationNormal,
+                        curve: AppDurations.curveStandard,
+                        width: i == _currentPage ? 32 : 12,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: i == _currentPage
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(
+                            AppSizes.radiusFull,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: AppSizes.spaceLg),
+            const SizedBox(height: AppSizes.spaceSm),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSizes.pageGutter,
@@ -223,54 +255,65 @@ class _PageContent extends StatelessWidget {
     final motionOk = !MediaQuery.disableAnimationsOf(context);
 
     final content = LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSizes.pageGutter,
-          vertical: AppSizes.spaceLg,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 220,
-                height: 220,
-                decoration: AppBorders.cardDecoration(
-                  context,
-                  radius: AppSizes.radiusCard,
+      builder: (context, constraints) {
+        final compactHeight = constraints.maxHeight < 460;
+        final emblemBox = compactHeight ? 144.0 : 220.0;
+        final markSize = compactHeight ? 88.0 : 132.0;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageGutter,
+            vertical: AppSizes.spaceLg,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - AppSizes.spaceLg * 2)
+                  .clamp(0, double.infinity),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: emblemBox,
+                  height: emblemBox,
+                  decoration: AppBorders.cardDecoration(
+                    context,
+                    radius: AppSizes.radiusCard,
+                  ),
+                  alignment: Alignment.center,
+                  child: ResonanceMark(
+                    size: markSize,
+                    icon: icon,
+                    animate: motionOk && isActive,
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: ResonanceMark(
-                  size: 132,
-                  icon: icon,
-                  animate: motionOk && isActive,
+                SizedBox(
+                  height: compactHeight ? AppSizes.spaceLg : AppSizes.spaceXl,
                 ),
-              ),
-              const SizedBox(height: AppSizes.spaceXl),
-              Text(
-                title,
-                style: AppTextStyles.displaySmall(
-                  context,
-                  color: scheme.onSurface,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSizes.spaceSm),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Text(
-                  body,
-                  style: AppTextStyles.bodyLarge(
-                    color: AppColors.textSecondaryFor(context),
+                Text(
+                  title,
+                  style: AppTextStyles.displaySmall(
+                    context,
+                    color: scheme.onSurface,
                   ),
                   textAlign: TextAlign.center,
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSizes.spaceSm),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Text(
+                    body,
+                    style: AppTextStyles.bodyLarge(
+                      color: AppColors.textSecondaryFor(context),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (!motionOk) return content;

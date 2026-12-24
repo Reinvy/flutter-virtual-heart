@@ -106,9 +106,11 @@ String? resolveRedirect({
     return path == AppRoutes.personaSetup ? null : AppRoutes.personaSetup;
   }
 
-  // Step 4 — model harus siap
+  // Step 4 — model harus siap (bawa ?auto=1 agar otomatis lanjut ke Hub saat siap)
   if (!isModelReady) {
-    return path == AppRoutes.modelDownload ? null : AppRoutes.modelDownload;
+    return path == AppRoutes.modelDownload
+        ? null
+        : '${AppRoutes.modelDownload}?auto=1';
   }
 
   // Semua kondisi terpenuhi — redirect menjauh dari layar setup.

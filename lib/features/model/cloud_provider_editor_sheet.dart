@@ -1,4 +1,6 @@
 // Bottom sheet editor profil & parameter Cloud AI BYOK (Google / Anthropic / OpenAI-compatible).
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,7 @@ import '../../core/design/tokens/app_colors.dart';
 import '../../core/design/tokens/app_effects.dart';
 import '../../core/design/tokens/app_sizes.dart';
 import '../../core/design/tokens/text_styles.dart';
+import '../../core/errors/app_logger.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../models/ai_provider_profile.dart';
 import '../../services/ai/ai_provider_controller.dart';
@@ -146,9 +149,16 @@ class _CloudProviderEditorSheetState
     _timeoutSeconds = p.timeoutSeconds;
     _enableBackgroundTasks = p.enableBackgroundTasks;
 
+    _baseUrlCtrl.addListener(_onReactiveFieldChanged);
+    _modelIdCtrl.addListener(_onReactiveFieldChanged);
+
     if (!widget.isNew && p.profileKey.isNotEmpty) {
       _loadExistingKeyStatus(p);
     }
+  }
+
+  void _onReactiveFieldChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadExistingKeyStatus(AiProviderProfile profile) async {
@@ -161,6 +171,8 @@ class _CloudProviderEditorSheetState
 
   @override
   void dispose() {
+    _baseUrlCtrl.removeListener(_onReactiveFieldChanged);
+    _modelIdCtrl.removeListener(_onReactiveFieldChanged);
     _nameCtrl.dispose();
     _baseUrlCtrl.dispose();
     _apiKeyCtrl.dispose();
@@ -367,13 +379,73 @@ class _CloudProviderEditorSheetState
             .read(aiProviderProfilesProvider.notifier)
             .saveProfile(draft, apiKey: keyArg);
         if (!mounted) return;
+        ref.read(modelServiceProvider.notifier).syncActiveCloudProfile(saved);
         Navigator.of(context).pop(
           CloudProviderEditorResult(profile: saved, activated: false),
         );
       }
+    } catch (e, st) {
+      AppLogger.error('Cloud profile save failed', e, st);
+      if (mounted) {
+        setState(() {
+          _inlineNotice = strings.cloudSecretSaveFailed;
+          _inlineNoticeIsError = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _openModelPicker(
+    AppStrings strings,
+    List<String> allModels,
+  ) async {
+    final picked = await showAppSheet<String>(
+      context,
+      child: _ModelPickerSheet(
+        title: strings.cloudPickModelTitle,
+        searchHint: strings.cloudSearchModelsHint,
+        closeTooltip: strings.commonClose,
+        models: allModels,
+        selectedModel: _modelIdCtrl.text.trim(),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _modelIdCtrl.text = picked);
+    }
+  }
+
+  String? _validateJsonHeaders(AppStrings strings, String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map) return strings.cloudInvalidJsonHeaders;
+      return null;
+    } catch (_) {
+      return strings.cloudInvalidJsonHeaders;
+    }
+  }
+
+  String? _validateOptionalInt(AppStrings strings, String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    if (int.tryParse(trimmed) == null) return strings.cloudInvalidNumberError;
+    return null;
+  }
+
+  String? _validateThinkingBudget(AppStrings strings, String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < 0) return strings.cloudInvalidNumberError;
+    if (_providerType == LlmProviderType.anthropic &&
+        parsed > 0 &&
+        parsed < 1024) {
+      return strings.cloudThinkingBudgetMinError;
+    }
+    return null;
   }
 
   @override
@@ -383,11 +455,18 @@ class _CloudProviderEditorSheetState
     final maxTemp = _providerType == LlmProviderType.anthropic ? 1.0 : 2.0;
     final clampedTemp = _temperature.clamp(0.0, maxTemp).toDouble();
 
-    final suggestions = <String>{
-      ..._discoveredModels.take(12),
+    final curated = <String>{
       ...?cloudPresetById(widget.initialProfile.presetId)?.suggestedModels,
       ...suggestedModelsForType(_providerType),
+    };
+    final allModels = <String>{
+      ...curated,
+      ..._discoveredModels,
     }.toList();
+    final quickChips = <String>{
+      ...curated,
+      ..._discoveredModels.take(8),
+    }.take(10).toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -492,6 +571,9 @@ class _CloudProviderEditorSheetState
                                     : strings.cloudApiKeyHint),
                           prefixIcon: const Icon(Icons.key_rounded),
                           suffixIcon: IconButton(
+                            tooltip: _obscureApiKey
+                                ? strings.modelShowSecret
+                                : strings.modelHideSecret,
                             icon: Icon(
                               _obscureApiKey
                                   ? Icons.visibility_outlined
@@ -518,33 +600,45 @@ class _CloudProviderEditorSheetState
                             : null,
                       ),
                       const SizedBox(height: AppSizes.spaceXs),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          onPressed: _fetchingModels ? null : _fetchModels,
-                          icon: _fetchingModels
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.refresh_rounded, size: 18),
-                          label: Text(
-                            _fetchingModels
-                                ? strings.cloudFetchingModels
-                                : strings.cloudFetchModels,
+                      Wrap(
+                        spacing: AppSizes.spaceXs,
+                        runSpacing: AppSizes.spaceXs,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _fetchingModels ? null : _fetchModels,
+                            icon: _fetchingModels
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(
+                              _fetchingModels
+                                  ? strings.cloudFetchingModels
+                                  : strings.cloudFetchModels,
+                            ),
                           ),
-                        ),
+                          if (_discoveredModels.isNotEmpty)
+                            FilledButton.tonalIcon(
+                              onPressed: () =>
+                                  _openModelPicker(strings, allModels),
+                              icon: const Icon(Icons.search_rounded, size: 18),
+                              label: Text(
+                                '${strings.cloudPickModelTitle} (${_discoveredModels.length})',
+                              ),
+                            ),
+                        ],
                       ),
-                      if (suggestions.isNotEmpty) ...[
+                      if (quickChips.isNotEmpty) ...[
                         const SizedBox(height: AppSizes.spaceXs),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
                           children: [
-                            for (final model in suggestions.take(8))
+                            for (final model in quickChips)
                               ActionChip(
                                 label: Text(
                                   model,
@@ -572,6 +666,7 @@ class _CloudProviderEditorSheetState
                           hintText: strings.cloudCustomHeadersHint,
                           prefixIcon: const Icon(Icons.http_rounded),
                         ),
+                        validator: (val) => _validateJsonHeaders(strings, val),
                       ),
                       const SizedBox(height: AppSizes.spaceSm),
                       SecondaryButton(
@@ -708,6 +803,7 @@ class _CloudProviderEditorSheetState
                             labelText: strings.cloudParamTopK,
                             hintText: '40',
                           ),
+                          validator: (val) => _validateOptionalInt(strings, val),
                         ),
                       ],
                       const SizedBox(height: AppSizes.spaceSm),
@@ -740,6 +836,8 @@ class _CloudProviderEditorSheetState
                                 ? '2048 (min 1024)'
                                 : '0..24576',
                           ),
+                          validator: (val) =>
+                              _validateThinkingBudget(strings, val),
                         ),
                       ],
                       if (_providerType == LlmProviderType.google) ...[
@@ -783,6 +881,7 @@ class _CloudProviderEditorSheetState
                           decoration: InputDecoration(
                             labelText: strings.cloudParamSeed,
                           ),
+                          validator: (val) => _validateOptionalInt(strings, val),
                         ),
                       ],
                       if (_providerType == LlmProviderType.openai) ...[
@@ -851,7 +950,9 @@ class _CloudProviderEditorSheetState
                         divisions: 50,
                         valueText: '${(_maxPromptChars / 1000).round()}k',
                         onChanged: (v) => setState(
-                          () => _maxPromptChars = (v / 5000).round() * 5000,
+                          () => _maxPromptChars =
+                              (6000 + ((v - 6000) / 5000).round() * 5000)
+                                  .clamp(6000, 256000),
                         ),
                       ),
                       _SliderRow(
@@ -1088,6 +1189,131 @@ class _OptionalSliderRow extends StatelessWidget {
             onChanged: onChanged,
           ),
       ],
+    );
+  }
+}
+
+class _ModelPickerSheet extends StatefulWidget {
+  const _ModelPickerSheet({
+    required this.title,
+    required this.searchHint,
+    required this.closeTooltip,
+    required this.models,
+    required this.selectedModel,
+  });
+
+  final String title;
+  final String searchHint;
+  final String closeTooltip;
+  final List<String> models;
+  final String selectedModel;
+
+  @override
+  State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
+}
+
+class _ModelPickerSheetState extends State<_ModelPickerSheet> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final lower = _query.trim().toLowerCase();
+    final filtered = lower.isEmpty
+        ? widget.models
+        : widget.models
+            .where((m) => m.toLowerCase().contains(lower))
+            .toList();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppSizes.radiusSheet),
+        ),
+        border: Border(top: AppBorders.hairline(context)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.94,
+          expand: false,
+          builder: (context, scrollController) => Column(
+            children: [
+              const SizedBox(height: 10),
+              appSheetHandle(context),
+              appSheetHeader(
+                context,
+                title: widget.title,
+                closeTooltip: widget.closeTooltip,
+                onClose: () => Navigator.of(context).pop(),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.pageGutter,
+                  0,
+                  AppSizes.pageGutter,
+                  AppSizes.spaceSm,
+                ),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    hintText: widget.searchHint,
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _query = '');
+                            },
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+              Expanded(
+                child: ListView.separated(
+                  controller: scrollController,
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: scheme.outlineVariant,
+                  ),
+                  itemBuilder: (context, index) {
+                    final model = filtered[index];
+                    final selected = model == widget.selectedModel;
+                    return ListTile(
+                      title: Text(
+                        model,
+                        style: AppTextStyles.bodyMedium(
+                          color: selected ? scheme.primary : scheme.onSurface,
+                        ),
+                      ),
+                      trailing: selected
+                          ? Icon(Icons.check_rounded, color: scheme.primary)
+                          : null,
+                      onTap: () => Navigator.of(context).pop(model),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

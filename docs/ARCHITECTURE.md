@@ -144,7 +144,7 @@ lib/
 | `!isAgeVerified` | `/age-gate` (null bila sudah di sana) |
 | `!isOnboardingDone` | `/onboarding` |
 | `!isPersonaSetup` | `/persona-setup` |
-| `!isModelReady` | `/model-download` |
+| `!isModelReady` | `/model-download?auto=1` |
 | path ∈ {`/age-gate`, `/onboarding`, `/persona-setup`} & semua lolos | `/hub` |
 | `path == /model-download` & `queryParameters['auto'] == '1'` & semua lolos | `/hub` |
 | selain itu | `null` |

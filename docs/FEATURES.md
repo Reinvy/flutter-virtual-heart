@@ -17,6 +17,8 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 ### FR-01 — Age Gate (13+) — `Implemented`
 
 - Gerbang usia wajib sebelum fitur lain; `AppSettings.isAgeVerified` disimpan di ObjectBox.
+- Dilengkapi toggle bahasa ID/EN langsung di header, label aksesibilitas badge `13+`, guard
+  double-tap `/privacy`, serta panduan khusus iOS (`ageGateIosCloseHint`).
 - Menolak → dialog tidak bisa melanjutkan + tutup aplikasi (`SystemNavigator.pop`).
 - Teks ID/EN lewat `AppStrings`; locale Material mengikuti bahasa app.
 - Edge case: aplikasi dimatikan sebelum konfirmasi → gerbang muncul lagi.
@@ -24,23 +26,28 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 
 ### FR-02 — Onboarding — `Implemented`
 
-- 3 halaman, bisa dilewati; flag `isOnboardingDone`.
+- 3 halaman dengan indikator langkah 48dp yang dapat diketuk, tombol Lewati menjaga tinggi header
+  tetap stabil (`maintainSize`), animasi responsif terhadap `disableAnimationsOf`, serta flag
+  `isOnboardingDone`.
 - Edge case: sudah onboarding tapi belum persona → guard mengarahkan ke `/persona-setup`.
 - Ref: `lib/features/onboarding/onboarding_screen.dart`.
 
 ### FR-03 — Persona Setup & Edit — `Partial`
 
-- Buat/ubah persona: gender (girlfriend/boyfriend), nama (2–32 karakter), panggilan untuk user,
-  preset kepribadian (gentle/cheerful/mature/mysterious), hobi, 6 avatar per gender.
+- Buat/ubah persona: gender (girlfriend/boyfriend), nama (2–32 karakter berbasis `characters.length`),
+  panggilan untuk user, preset kepribadian (gentle/cheerful/mature/mysterious), hobi, 6 avatar per
+  gender dengan memori pilihan avatar per gender & `PersonaAvatarPicker`/`PersonalityPickerGrid` bersama.
 - Edit dari profile sheet chat **dan** dari Settings membuka form yang sama; tidak ada route
   edit terpisah.
 - `PersonaConfig` tidak menyimpan `voiceId` (lihat FR-07).
 - ⚠️ `Partial`: pemilihan suara tidak per-persona, melainkan global.
-- Edit memakai `Form` dengan validator yang sama seperti setup (nama 2–32, panggilan wajib),
-  termasuk pemilihan hobi; keyboard tidak menutupi tombol simpan, dan menutup sheet dengan
-  perubahan belum disimpan meminta konfirmasi "Buang perubahan?".
-- Edge case: nama kosong/terlalu pendek → error inline; edit tanpa mengubah field tetap menyimpan
-  `id` yang sama (tidak membuat duplikat).
+- Edit memakai `Form` dengan validator yang sama seperti setup (`AutovalidateMode.onUserInteraction`,
+  nama 2–32, panggilan wajib), termasuk deteksi perubahan hobi terhitung (`_hasChanges`); keyboard
+  tidak menutupi tombol simpan, dan menutup sheet dengan perubahan belum disimpan meminta konfirmasi
+  "Buang perubahan?".
+- Edge case: nama kosong/terlalu pendek → error inline & scroll ke field pertama yang invalid;
+  `PersonaNotifier.save()` berjalan dalam transaksi tulis atomik yang menjaga `id` kanonik dan
+  membersihkan baris duplikat.
 - Ref: `lib/features/persona/`, `lib/models/persona_config.dart`.
 
 ### FR-04 — Mesin AI (Model Lokal & Cloud BYOK) — `Implemented`
@@ -48,9 +55,14 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - Layar `/model-download` memiliki dua tab: **Lokal** (on-device) dan **Cloud BYOK** (lihat
   FR-28 & FR-29).
 - Tab Lokal menyediakan 5 model (Qwen 2.5 1.5B default, Qwen 2.5 0.5B, SmolLM 135M, DeepSeek R1
-  1.5B, Gemma 3 1B) diunduh dari HuggingFace dengan progress dan tombol batal, **atau** file
-  `.litertlm`/`.task` di-upload dari perangkat.
-- Token HuggingFace opsional (model gated) disimpan di `SharedPreferences`.
+  1.5B, Gemma 3 1B) dengan badge rekomendasi RAM, deskripsi terlokalisasi, ringkasan & pembersih
+  penyimpanan (`getStorageInfo`/`cleanupStorage`), diunduh dari HuggingFace dengan progress per
+  fase (`downloading`/`importing`/`activating`) dan konfirmasi batal, **atau** file `.litertlm`/
+  `.task` di-upload dari perangkat (file valid dipertahankan di tempat, file gagal dibersihkan).
+- Token HuggingFace opsional (model gated) disimpan di `SharedPreferences` dengan tombol tampil/
+  sembunyi, hapus token, dan peringatan khusus saat model gated dipilih.
+- Saat mode Cloud aktif dan model lokal sudah terpasang, banner kembali ke Lokal offline tersedia
+  lewat `switchToLocalMode()`; kartu khusus juga ditampilkan bila file lokal kustom aktif.
 - Setelah sukses: `modelVariant` = nama file, `modelSource` = `network`/`file`, `modelUrl` = URL.
 - Restart: mode aktif (`AppSettings.aiMode`) dipulihkan — bila `cloud`, profil BYOK aktif langsung
   siap tanpa memuat model lokal; bila `local`, model terpasang dikenali lewat
@@ -60,7 +72,7 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - Error instalasi & koneksi cloud dipetakan ke kind (`network`/`auth`/`notFound`/`rateLimited`/
   `timeout`/`invalidConfig`/`storage`/`invalidFile`/`engine`/`unknown`) dan ditampilkan lewat
   `AppStrings`; batal unduhan memulihkan status sebelumnya tanpa banner error.
-- ⚠️ Belum ada preflight ruang penyimpanan/peringatan RAM rendah untuk model lokal (KI-09).
+- ⚠️ Belum ada preflight ruang penyimpanan otomatis sebelum mulai unduh model lokal (KI-09).
 - Ref: `lib/features/model/model_download_screen.dart`,
   `lib/features/model/cloud_provider_editor_sheet.dart`,
   `lib/services/ai/model_service.dart`, `lib/services/ai/model_catalog.dart`.
@@ -136,9 +148,11 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 
 - Bottom sheet dari AppBar chat maupun Companion Hub (`/hub`): avatar besar, nama, gender,
   panggilan, kartu mood (emoji + intensitas), chip hobi, kartu kepribadian, tombol Edit.
-- `CompanionHubScreen` (`/hub`) menjadi tab beranda default pasca-setup dengan status pendamping,
-  3 conversation starters (mengisi `pendingChatDraftProvider` lalu membuka `/chat`), serta snapshot
-  Memori dan Mesin AI (menampilkan status Lokal atau Cloud BYOK + profil aktif).
+- `CompanionHubScreen` (`/hub`) menjadi tab beranda default pasca-setup dengan sapaan waktu
+  (`hubGreeting*`) & waktu terakhir mengobrol, status pendamping + intensitas mood (`%`),
+  conversation starters kontekstual + tombol acak (`hubShuffleStarters`, mengisi
+  `pendingChatDraftProvider` lalu membuka `/chat`), serta snapshot Memori dan Mesin AI (menampilkan
+  status live Lokal atau Cloud BYOK via `modelServiceProvider`, tap membuka `/model-download`).
 - Edit membuka `PersonaEditSheet` (bukan route), perubahan langsung terlihat.
 - Ref: `lib/features/hub/companion_hub_screen.dart`,
   `lib/features/persona/persona_profile_sheet.dart`,
@@ -270,7 +284,8 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - API key disimpan terenkripsi lewat `SecretStore` (`flutter_secure_storage`), opsional untuk
   endpoint jaringan lokal (`localhost` / RFC1918).
 - Aksi **Test Connection** (probe dengan latensi ms) dan **Fetch Models** (daftar model langsung
-  dari endpoint provider).
+  dari endpoint provider dengan pemilih model yang bisa dicari), validasi JSON header / angka /
+  budget thinking Anthropic ≥ 1024, serta sinkronisasi live `syncActiveCloudProfile` saat Save Only.
 - Beralih 1-ketuk antar profil Cloud maupun kembali ke mode Lokal; verifikasi live API pihak ketiga
   tercatat `unverified` di `KNOWN_ISSUES` KI-25.
 - Ref: `lib/models/ai_provider_profile.dart`, `lib/services/ai/genkit/`,

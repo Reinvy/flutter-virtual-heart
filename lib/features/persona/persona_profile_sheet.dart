@@ -180,15 +180,19 @@ class PersonaProfileSheet extends ConsumerWidget {
               Container(
                 width: 44,
                 height: 44,
+                padding: const EdgeInsets.all(4),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(AppSizes.radiusSm),
                   border: Border.all(color: scheme.outlineVariant),
                 ),
-                child: Text(
-                  moodEmoji(mood.current),
-                  style: const TextStyle(fontSize: 24),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    moodEmoji(mood.current),
+                    style: const TextStyle(fontSize: 24),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSizes.spaceSm),

@@ -1,7 +1,9 @@
 // Fitur Model (FR-04) — layar pilih/ganti model AI Lokal (On-Device) atau Cloud (BYOK via Genkit).
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_edge_ai/flutter_edge_ai.dart' show StorageStats;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,14 +47,37 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
   late AiMode _tabMode;
   ModelOption? _selected;
   bool _pickingFile = false;
+  bool _copyingFile = false;
+  bool _switchingToLocal = false;
+  bool _obscureToken = true;
+  bool _hasSavedToken = false;
+  bool _cleaningStorage = false;
   bool _lastRetryWasFile = false;
+  StorageStats? _storageStats;
 
   @override
   void initState() {
     super.initState();
     final settings = ref.read(appSettingsProvider);
     _tabMode = settings.aiMode;
-    _selected = _catalogOptionFor(settings.modelVariant);
+    _selected = tryModelOptionByFileName(settings.modelVariant);
+    unawaited(_loadInitialMetadata());
+  }
+
+  Future<void> _loadInitialMetadata() async {
+    final token = await ModelServiceNotifier.loadHfToken();
+    final stats = await ModelServiceNotifier.getStorageInfo();
+    if (!mounted) return;
+    setState(() {
+      _hasSavedToken = token.isNotEmpty;
+      _storageStats = stats;
+    });
+  }
+
+  Future<void> _refreshStorageInfo() async {
+    final stats = await ModelServiceNotifier.getStorageInfo();
+    if (!mounted) return;
+    setState(() => _storageStats = stats);
   }
 
   @override
@@ -61,31 +86,35 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     super.dispose();
   }
 
-  static ModelOption? _catalogOptionFor(String fileName) {
-    if (fileName.isEmpty) return null;
-    for (final option in kModelOptions) {
-      if (option.fileName == fileName) return option;
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
-    final settings = ref.watch(appSettingsProvider);
+    final aiMode = ref.watch(appSettingsProvider.select((s) => s.aiMode));
+    final activeFile = ref.watch(
+      appSettingsProvider.select((s) => s.modelVariant),
+    );
+    final activeCloudProfileId = ref.watch(
+      appSettingsProvider.select((s) => s.activeCloudProfileId),
+    );
     final modelState = ref.watch(modelServiceProvider);
     final status = modelState.value;
-    final bool busy = status?.installing ?? false;
+    final phase = _copyingFile
+        ? ModelInstallPhase.importing
+        : (status?.phase ?? ModelInstallPhase.idle);
+    final bool busy = (status?.installing ?? false) || _copyingFile || _switchingToLocal;
     final bool building = modelState.isLoading && !modelState.hasValue && !busy;
-    final bool activeLocalReady =
-        (status?.ready ?? false) && settings.aiMode == AiMode.local;
-    final String activeFile = settings.modelVariant;
+    final bool activeReady = status?.ready ?? false;
+    final bool activeLocalReady = activeReady && aiMode == AiMode.local;
 
-    final chosen = _selected ?? _catalogOptionFor(activeFile);
+    final chosen = _selected ?? tryModelOptionByFileName(activeFile);
     final isLocalSelectedActive = chosen != null
         ? (activeLocalReady && activeFile == chosen.fileName)
         : activeLocalReady;
     final installTarget = _selected ?? kDefaultModelOption;
+    final hasCustomInstalledLocal =
+        activeFile.isNotEmpty && tryModelOptionByFileName(activeFile) == null;
+    final canSwitchOfflineToLocal =
+        aiMode == AiMode.cloud && activeFile.isNotEmpty && !busy;
     final hasBackRoute =
         GoRouter.maybeOf(context)?.canPop() ?? Navigator.canPop(context);
     final canPopRoute = !busy && hasBackRoute;
@@ -94,13 +123,16 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
       canPop: canPopRoute,
       onBackBlocked: () {
         if (busy) {
-          _cancel();
+          if (phase == ModelInstallPhase.downloading) {
+            unawaited(_confirmAndCancelDownload());
+          }
           return true;
         }
         return false;
       },
       child: AppScaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
           leading: hasBackRoute && !busy ? const BackButton() : null,
           title: Text(strings.aiEngineTitle),
         ),
@@ -112,12 +144,36 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
               _buildHeader(strings),
               const SizedBox(height: AppSizes.spaceMd),
               _buildModeSwitcher(strings, busy: busy),
+              if (activeReady && !hasBackRoute && !busy) ...[
+                const SizedBox(height: AppSizes.spaceMd),
+                PrimaryButton(
+                  label: strings.modelContinueToHub,
+                  icon: Icons.arrow_forward_rounded,
+                  onPressed: () => context.go(AppRoutes.hub),
+                ),
+              ],
               const SizedBox(height: AppSizes.spaceLg),
               if (building)
                 _buildLoading(strings)
               else if (_tabMode == AiMode.cloud)
-                _buildCloudTab(strings, settings)
+                _buildCloudTab(
+                  strings,
+                  isCloudMode: aiMode == AiMode.cloud,
+                  activeCloudProfileId: activeCloudProfileId,
+                )
               else ...[
+                if (canSwitchOfflineToLocal) ...[
+                  _buildSwitchBackToLocalBanner(strings, activeFile),
+                  const SizedBox(height: AppSizes.spaceMd),
+                ],
+                if (hasCustomInstalledLocal) ...[
+                  _buildCustomActiveCard(
+                    strings,
+                    fileName: activeFile,
+                    isActive: activeLocalReady,
+                  ),
+                  const SizedBox(height: AppSizes.spaceMd),
+                ],
                 _buildModelList(
                   strings,
                   activeLocalReady,
@@ -125,15 +181,26 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
                   busy: busy,
                 ),
                 const SizedBox(height: AppSizes.spaceLg),
-                _buildTokenField(strings, busy: busy),
+                _buildTokenField(
+                  strings,
+                  busy: busy,
+                  gatedSelected: installTarget.gated,
+                ),
                 const SizedBox(height: AppSizes.spaceLg),
                 _buildActions(
                   strings,
                   busy: busy,
+                  phase: phase,
                   isActive: isLocalSelectedActive,
                   target: installTarget,
+                  canCancel: phase == ModelInstallPhase.downloading && !_copyingFile,
                 ),
-                if (busy) _buildProgress(strings, status?.progress ?? 0),
+                if (busy)
+                  _buildProgress(
+                    strings,
+                    progress: status?.progress ?? 0,
+                    phase: phase,
+                  ),
                 if (modelState.hasError && !busy)
                   _buildError(
                     strings,
@@ -141,6 +208,10 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
                     retryLabel: strings.modelRetry,
                     target: installTarget,
                   ),
+                if (_storageStats != null && _storageStats!.totalFiles > 0) ...[
+                  const SizedBox(height: AppSizes.spaceLg),
+                  _buildStorageCard(strings, _storageStats!),
+                ],
               ],
             ],
           ),
@@ -193,14 +264,137 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     );
   }
 
+  Widget _buildSwitchBackToLocalBanner(AppStrings strings, String activeFile) {
+    final scheme = Theme.of(context).colorScheme;
+    final known = tryModelOptionByFileName(activeFile);
+    final label = known?.name ?? activeFile;
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
+      decoration: AppBorders.cardDecoration(
+        context,
+        color: scheme.surfaceContainerLow,
+        radius: AppSizes.radiusPanel,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const AppIconBadge(icon: Icons.offline_bolt_outlined, size: 36),
+              const SizedBox(width: AppSizes.spaceSm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.headingSmall(
+                        context,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.modelInstalledBadge,
+                      style: AppTextStyles.caption(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSizes.spaceSm),
+          SecondaryButton(
+            label: strings.modelSwitchToLocal,
+            icon: Icons.memory_rounded,
+            onPressed: _switchingToLocal ? null : _switchToLocalMode,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomActiveCard(
+    AppStrings strings, {
+    required String fileName,
+    required bool isActive,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppSizes.radiusPanel),
+        border: Border.all(
+          color: isActive ? scheme.primary : scheme.outlineVariant,
+          width: isActive ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          const AppIconBadge(icon: Icons.insert_drive_file_outlined, size: 40),
+          const SizedBox(width: AppSizes.spaceSm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSizes.spaceXs,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      strings.modelLocalActiveTitle,
+                      style: AppTextStyles.headingSmall(
+                        context,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    _Badge(
+                      label: isActive
+                          ? strings.modelActive
+                          : strings.modelInstalledBadge,
+                      background: isActive
+                          ? scheme.primaryContainer
+                          : scheme.secondaryContainer,
+                      foreground: isActive
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSecondaryContainer,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  fileName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodySmall(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Cloud BYOK Tab
   // -------------------------------------------------------------------------
 
-  Widget _buildCloudTab(AppStrings strings, AppSettings settings) {
+  Widget _buildCloudTab(
+    AppStrings strings, {
+    required bool isCloudMode,
+    required int activeCloudProfileId,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final profiles = ref.watch(aiProviderProfilesProvider);
-    final isCloudMode = settings.aiMode == AiMode.cloud;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,8 +458,7 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
           )
         else
           ...profiles.map((profile) {
-            final active =
-                isCloudMode && settings.activeCloudProfileId == profile.id;
+            final active = isCloudMode && activeCloudProfileId == profile.id;
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSizes.spaceXs),
               child: _CloudProfileTile(
@@ -339,7 +532,11 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     if (ok) {
       _onInstalled();
     } else {
-      _snack(strings.modelErrorAuth);
+      final err = ref.read(modelServiceProvider).error;
+      final kind = err is ModelException
+          ? err.kind
+          : ModelErrorKind.auth;
+      _snack(modelErrorMessage(strings, kind));
     }
   }
 
@@ -353,13 +550,15 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
       cancelLabel: strings.commonCancel,
     );
     if (!confirmed || !mounted) return;
-    await ref.read(aiProviderProfilesProvider.notifier).deleteProfile(profile.id);
+    await ref
+        .read(aiProviderProfilesProvider.notifier)
+        .deleteProfile(profile.id);
     if (!mounted) return;
     ref.invalidate(modelServiceProvider);
   }
 
   // -------------------------------------------------------------------------
-  // Local On-Device Tab (existing FR-04 preserved)
+  // Local On-Device Tab
   // -------------------------------------------------------------------------
 
   Widget _buildLoading(AppStrings strings) {
@@ -407,6 +606,7 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
             child: _ModelTile(
               option: opt,
               description: strings.modelDescription(opt.id),
+              ramHint: strings.modelRamHint(opt.minRamGb),
               selected: _selected?.id == opt.id,
               active: activeReady && activeFile == opt.fileName,
               activeLabel: strings.modelActive,
@@ -419,30 +619,86 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     );
   }
 
-  Widget _buildTokenField(AppStrings strings, {required bool busy}) {
+  Widget _buildTokenField(
+    AppStrings strings, {
+    required bool busy,
+    required bool gatedSelected,
+  }) {
     final scheme = Theme.of(context).colorScheme;
-    return TextField(
-      controller: _tokenController,
-      enabled: !busy,
-      obscureText: true,
-      decoration: InputDecoration(
-        hintText: strings.modelHfTokenHint,
-        prefixIcon: const Icon(Icons.key_rounded),
-        helperText: strings.modelHfTokenHelper,
-        helperStyle: AppTextStyles.caption(color: scheme.onSurfaceVariant),
-      ),
+    final helper = gatedSelected && !_hasSavedToken
+        ? strings.modelHfTokenGatedPrompt
+        : (_hasSavedToken
+            ? strings.modelHfTokenSaved
+            : strings.modelHfTokenHelper);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _tokenController,
+          enabled: !busy,
+          obscureText: _obscureToken,
+          decoration: InputDecoration(
+            hintText: _hasSavedToken
+                ? strings.modelHfTokenSaved
+                : strings.modelHfTokenHint,
+            prefixIcon: const Icon(Icons.key_rounded),
+            helperText: helper,
+            helperMaxLines: 2,
+            helperStyle: AppTextStyles.caption(
+              color: gatedSelected && !_hasSavedToken
+                  ? AppColors.warningFor(context)
+                  : scheme.onSurfaceVariant,
+            ),
+            suffixIcon: IconButton(
+              tooltip: _obscureToken
+                  ? strings.modelShowSecret
+                  : strings.modelHideSecret,
+              icon: Icon(
+                _obscureToken
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+              onPressed: () => setState(() => _obscureToken = !_obscureToken),
+            ),
+          ),
+        ),
+        if (_hasSavedToken && !busy)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _clearSavedHfToken,
+              child: Text(strings.modelHfTokenClear),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _buildActions(
     AppStrings strings, {
     required bool busy,
+    required ModelInstallPhase phase,
     required bool isActive,
     required ModelOption target,
+    required bool canCancel,
   }) {
-    final label = busy
-        ? strings.modelDownloading
-        : (isActive ? strings.modelActive : strings.modelUse);
+    final String label;
+    if (_copyingFile) {
+      label = strings.modelCopyingFile;
+    } else if (busy) {
+      label = switch (phase) {
+        ModelInstallPhase.importing => strings.modelImportingTitle,
+        ModelInstallPhase.activating => strings.modelActivating,
+        ModelInstallPhase.downloading ||
+        ModelInstallPhase.idle => strings.modelDownloading,
+      };
+    } else if (isActive) {
+      label = strings.modelActive;
+    } else {
+      label = strings.modelUse;
+    }
+
     return Column(
       children: [
         PrimaryButton(
@@ -457,22 +713,37 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
           icon: Icons.upload_file_rounded,
           onPressed: busy ? null : _pickFile,
         ),
-        if (busy)
+        if (canCancel)
           Padding(
             padding: const EdgeInsets.only(top: AppSizes.spaceSm),
             child: GhostButton(
               label: strings.modelCancel,
               color: Theme.of(context).colorScheme.error,
-              onPressed: _cancel,
+              onPressed: _confirmAndCancelDownload,
             ),
           ),
       ],
     );
   }
 
-  Widget _buildProgress(AppStrings strings, double progress) {
+  Widget _buildProgress(
+    AppStrings strings, {
+    required double progress,
+    required ModelInstallPhase phase,
+  }) {
     final scheme = Theme.of(context).colorScheme;
+    final showPercent =
+        phase == ModelInstallPhase.downloading && progress > 0 && !_copyingFile;
     final pct = (progress * 100).round();
+    final phaseLabel = _copyingFile
+        ? strings.modelCopyingFile
+        : switch (phase) {
+            ModelInstallPhase.importing => strings.modelImportingTitle,
+            ModelInstallPhase.activating => strings.modelActivating,
+            ModelInstallPhase.downloading ||
+            ModelInstallPhase.idle => strings.modelProgress,
+          };
+
     return Padding(
       padding: const EdgeInsets.only(top: AppSizes.spaceLg),
       child: Container(
@@ -488,13 +759,13 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    strings.modelProgress,
+                    phaseLabel,
                     style: AppTextStyles.caption(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-                if (progress > 0)
+                if (showPercent)
                   Text(
                     '$pct%',
                     style: AppTextStyles.caption(color: scheme.onSurface)
@@ -506,12 +777,54 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(AppSizes.radiusFull),
               child: LinearProgressIndicator(
-                value: progress > 0 ? progress.clamp(0, 1) : null,
+                value: showPercent ? progress.clamp(0, 1) : null,
                 minHeight: 4,
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildStorageCard(AppStrings strings, StorageStats stats) {
+    final scheme = Theme.of(context).colorScheme;
+    final sizeLabel = _formatBytes(stats.totalSizeBytes);
+    final hasOrphans = stats.orphanedFiles.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.spaceMd),
+      decoration: AppBorders.cardDecoration(
+        context,
+        color: scheme.surfaceContainerLow,
+        radius: AppSizes.radiusPanel,
+      ),
+      child: Row(
+        children: [
+          const AppIconBadge(icon: Icons.storage_outlined, size: 36),
+          const SizedBox(width: AppSizes.spaceSm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.modelStorageSummaryTitle,
+                  style: AppTextStyles.titleSmall(color: scheme.onSurface),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  strings.modelStorageUsed(sizeLabel, stats.totalFiles),
+                  style: AppTextStyles.caption(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          if (hasOrphans)
+            TextButton(
+              onPressed: _cleaningStorage ? null : _cleanOrphanStorage,
+              child: Text(strings.modelStorageCleanOrphans),
+            ),
+        ],
       ),
     );
   }
@@ -579,16 +892,71 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     );
   }
 
+  Future<void> _switchToLocalMode() async {
+    if (_switchingToLocal) return;
+    setState(() => _switchingToLocal = true);
+    try {
+      final ok = await ref
+          .read(modelServiceProvider.notifier)
+          .switchToLocalMode();
+      if (!mounted) return;
+      if (ok) _onInstalled();
+    } finally {
+      if (mounted) setState(() => _switchingToLocal = false);
+    }
+  }
+
+  Future<void> _clearSavedHfToken() async {
+    await ModelServiceNotifier.clearHfToken();
+    _tokenController.clear();
+    if (!mounted) return;
+    setState(() => _hasSavedToken = false);
+  }
+
+  Future<void> _cleanOrphanStorage() async {
+    if (_cleaningStorage) return;
+    final strings = ref.read(appStringsProvider);
+    setState(() => _cleaningStorage = true);
+    try {
+      await ModelServiceNotifier.cleanupStorage();
+      await _refreshStorageInfo();
+      if (mounted) _snack(strings.modelStorageCleaned);
+    } finally {
+      if (mounted) setState(() => _cleaningStorage = false);
+    }
+  }
+
   Future<void> _startDownload(ModelOption option) async {
     _lastRetryWasFile = false;
-    final token = _tokenController.text.trim();
-    if (token.isNotEmpty) await ModelServiceNotifier.saveHfToken(token);
+    final typedToken = _tokenController.text.trim();
+    String? effectiveToken = typedToken.isNotEmpty ? typedToken : null;
+    if (typedToken.isNotEmpty) {
+      await ModelServiceNotifier.saveHfToken(typedToken);
+      if (mounted) setState(() => _hasSavedToken = true);
+    } else if (_hasSavedToken) {
+      final saved = await ModelServiceNotifier.loadHfToken();
+      if (saved.isNotEmpty) effectiveToken = saved;
+    }
     if (!mounted) return;
     final ok = await ref
         .read(modelServiceProvider.notifier)
-        .installFromNetwork(option, hfToken: token.isNotEmpty ? token : null);
+        .installFromNetwork(option, hfToken: effectiveToken);
     if (!mounted) return;
+    unawaited(_refreshStorageInfo());
     if (ok) _onInstalled();
+  }
+
+  Future<void> _confirmAndCancelDownload() async {
+    final strings = ref.read(appStringsProvider);
+    final confirmed = await showConfirmDialog(
+      context,
+      title: strings.modelCancelDownloadTitle,
+      body: strings.modelCancelDownloadBody,
+      confirmLabel: strings.modelCancelDownloadConfirm,
+      cancelLabel: strings.commonCancel,
+    );
+    if (!confirmed || !mounted) return;
+    await _cancel();
   }
 
   Future<void> _cancel() async {
@@ -604,6 +972,7 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     _lastRetryWasFile = true;
     final strings = ref.read(appStringsProvider);
     File? target;
+    var ok = false;
     try {
       final picked = await FilePicker.pickFile(
         type: FileType.custom,
@@ -628,13 +997,20 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
         return;
       }
 
-      final modelType = await _askModelType(strings);
+      final suggestedType = _suggestModelType(basename);
+      final modelType = await _askModelType(strings, suggested: suggestedType);
       if (!mounted || modelType == null) return;
 
       final support = await getApplicationSupportDirectory();
       final uploadDir = Directory('${support.path}/model_uploads');
       await uploadDir.create(recursive: true);
-      target = await File(sourcePath).copy('${uploadDir.path}/$basename');
+
+      setState(() => _copyingFile = true);
+      try {
+        target = await File(sourcePath).copy('${uploadDir.path}/$basename');
+      } finally {
+        if (mounted) setState(() => _copyingFile = false);
+      }
       if (!mounted) return;
 
       final option = ModelOption(
@@ -644,23 +1020,48 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
         url: '',
         fileType: isLiteRtl ? 'litertlm' : 'task',
         modelType: modelType,
-        sizeLabel: '',
+        sizeLabel: _formatBytes(length),
+        sizeBytes: length,
       );
-      final ok = await ref
+      ok = await ref
           .read(modelServiceProvider.notifier)
           .installFromFile(target.path, option);
       if (!mounted) return;
-      if (ok) _onInstalled();
+      if (ok) {
+        // Bersihkan file unggahan lama lainnya (jangan hapus file yang baru
+        // diaktifkan karena `fromFile` mendaftarkan berkas secara in-place).
+        unawaited(_cleanupOldUploads(uploadDir, keepFileName: basename));
+        unawaited(_refreshStorageInfo());
+        _onInstalled();
+      }
     } catch (e) {
       AppLogger.debug('Model file upload failed', e);
       if (mounted) _snack(strings.modelErrorUnknown);
     } finally {
-      if (target != null) await _deleteQuietly(target);
+      // Hanya hapus target bila pemasangan gagal/batal — bila sukses, file ini
+      // dipakai langsung oleh engine pada sesi berikutnya!
+      if (!ok && target != null) {
+        await _deleteQuietly(target);
+      }
+      try {
+        await FilePicker.clearTemporaryFiles();
+      } catch (e) {
+        AppLogger.debug('FilePicker temp cleanup skipped', e);
+      }
       _pickingFile = false;
     }
   }
 
-  Future<String?> _askModelType(AppStrings strings) {
+  static String? _suggestModelType(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.contains('deepseek')) return 'deepseek';
+    if (lower.contains('qwen')) return 'qwen';
+    if (lower.contains('smollm')) return 'smollm';
+    if (lower.contains('gemma')) return 'gemmaIt';
+    return null;
+  }
+
+  Future<String?> _askModelType(AppStrings strings, {String? suggested}) {
     const families = <String, String>{
       'qwen': 'Qwen 2.5',
       'smollm': 'SmolLM',
@@ -669,17 +1070,73 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
     };
     return showDialog<String>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(strings.modelTypeTitle),
-        children: [
-          for (final entry in families.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(ctx).pop(entry.key),
-              child: Text(entry.value),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        return SimpleDialog(
+          title: Text(strings.modelTypeTitle),
+          children: [
+            for (final entry in families.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(ctx).pop(entry.key),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSizes.touchTarget,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(entry.value)),
+                      if (suggested == entry.key)
+                        _Badge(
+                          label: strings.modelTypeSuggested,
+                          background: scheme.primaryContainer,
+                          foreground: scheme.onPrimaryContainer,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(right: AppSizes.spaceMd),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(strings.commonCancel),
+                ),
+              ),
             ),
-        ],
-      ),
+          ],
+        );
+      },
     );
+  }
+
+  static Future<void> _cleanupOldUploads(
+    Directory uploadDir, {
+    required String keepFileName,
+  }) async {
+    try {
+      await for (final entity in uploadDir.list()) {
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name != null && name != keepFileName) {
+          await entity.delete(recursive: true);
+        }
+      }
+    } catch (e) {
+      AppLogger.debug('Old upload cleanup skipped', e);
+    }
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 MB';
+    const gb = 1024 * 1024 * 1024;
+    const mb = 1024 * 1024;
+    if (bytes >= gb) {
+      return '${(bytes / gb).toStringAsFixed(1)} GB';
+    }
+    return '${(bytes / mb).round()} MB';
   }
 
   void _onInstalled() {
@@ -737,7 +1194,7 @@ class _CloudProfileTile extends StatelessWidget {
     };
     final tempText = profile.temperature != null
         ? 'T=${profile.temperature!.toStringAsFixed(1)}'
-        : 'T=Auto';
+        : strings.cloudTemperatureAuto;
     final summary =
         '$tempText · ${profile.maxOutputTokens} tok · ${profile.maxHistoryMessages} msg';
 
@@ -846,6 +1303,7 @@ class _ModelTile extends StatelessWidget {
   const _ModelTile({
     required this.option,
     required this.description,
+    required this.ramHint,
     required this.selected,
     required this.active,
     required this.activeLabel,
@@ -855,6 +1313,7 @@ class _ModelTile extends StatelessWidget {
 
   final ModelOption option;
   final String description;
+  final String ramHint;
   final bool selected;
   final bool active;
   final String activeLabel;
@@ -927,24 +1386,21 @@ class _ModelTile extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: AppSizes.spaceXs),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSizes.spaceXs,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(
-                              AppSizes.radiusBadge,
+                        Wrap(
+                          spacing: AppSizes.spaceXs,
+                          runSpacing: 4,
+                          children: [
+                            _Badge(
+                              label: option.sizeLabel,
+                              background: scheme.surfaceContainerLow,
+                              foreground: scheme.onSurfaceVariant,
                             ),
-                            border: Border.all(color: scheme.outlineVariant),
-                          ),
-                          child: Text(
-                            option.sizeLabel,
-                            style: AppTextStyles.badge(
-                              color: scheme.onSurfaceVariant,
+                            _Badge(
+                              label: ramHint,
+                              background: scheme.surfaceContainerLow,
+                              foreground: scheme.onSurfaceVariant,
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),

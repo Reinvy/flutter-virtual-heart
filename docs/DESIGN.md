@@ -144,15 +144,18 @@ statis (`ResonanceMark`, `_BootHairline`, `_PulseSquare`, pulse mic).
 
 ## 7. Pola layar & Navigasi 4-Tab
 
-- **Splash**: `ResonanceMark(112)`, nama app `displayHero`, tagline tracked uppercase, `_BootHairline`.
-- **Age gate**: header lockup + badge `13+`, kartu hairline berisi `AppIconBadge`, tautan privasi
-  interaktif, tombol konfirmasi/tolak.
-- **Onboarding**: header lockup + step counter (`01 / 03`) + Skip, `ResonanceMark` berikon di
-  panggung hairline `220×220`, bar indikator datar.
+- **Splash**: `ResonanceMark(112)`, nama app `displayHero`, tagline tracked uppercase, `_BootHairline`
+  dengan label aksesibilitas & scroll aman di layar mungil.
+- **Age gate**: header lockup + toggle bahasa ID/EN + badge `13+` ber-semantics, kartu hairline
+  berisi `AppIconBadge`, tautan privasi interaktif, tombol konfirmasi/tolak.
+- **Onboarding**: header lockup + step counter (`01 / 03`) + Skip (`maintainSize` agar header tidak
+  bergeser), `ResonanceMark` berikon responsif di panggung hairline, indikator langkah 48dp yang
+  dapat diketuk.
 - **Main Shell (4 Tab)**:
-  1. **Hub** (`/hub` — `CompanionHubScreen`): portrait & mood meter persona, CTA *Open Chat* /
-     *View Profile*, 3 *Conversation Starters* yang mengisi `pendingChatDraftProvider` lalu pindah
-     ke `/chat`, serta snapshot Memori & Mesin Lokal responsif (1/2 kolom).
+  1. **Hub** (`/hub` — `CompanionHubScreen`): sapaan berbasis waktu & waktu terakhir mengobrol,
+     portrait & mood meter persona (`%`), CTA *Open Chat* / *View Profile*, *Conversation Starters*
+     kontekstual + tombol acak yang mengisi `pendingChatDraftProvider` lalu pindah ke `/chat`,
+     serta snapshot Memori & Mesin Lokal/Cloud responsif (1/2 kolom adaptif pada `textScale`).
   2. **Chat** (`/chat` — `ChatScreen`): AppBar 64dp (avatar + nama + `MoodIndicator` + tombol
      profil), daftar pesan, `InputBar` hairline datar.
   3. **Memory** (`/memory` — `MemoryScreen`): tab-native header + badge jumlah + hapus semua,

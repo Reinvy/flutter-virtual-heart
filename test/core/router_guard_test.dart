@@ -79,12 +79,13 @@ void main() {
       expect(_resolve(AppRoutes.personaSetup, settings: settings), isNull);
     });
 
-    test('model belum siap → model download', () {
+    test('model belum siap → model download dengan auto=1', () {
       final settings = _settings(age: true, onboarding: true, persona: true);
-      expect(_resolve(AppRoutes.hub, settings: settings), AppRoutes.modelDownload);
-      expect(_resolve(AppRoutes.chat, settings: settings), AppRoutes.modelDownload);
-      expect(_resolve(AppRoutes.memory, settings: settings), AppRoutes.modelDownload);
-      expect(_resolve(AppRoutes.settings, settings: settings), AppRoutes.modelDownload);
+      const expected = '${AppRoutes.modelDownload}?auto=1';
+      expect(_resolve(AppRoutes.hub, settings: settings), expected);
+      expect(_resolve(AppRoutes.chat, settings: settings), expected);
+      expect(_resolve(AppRoutes.memory, settings: settings), expected);
+      expect(_resolve(AppRoutes.settings, settings: settings), expected);
       expect(_resolve(AppRoutes.modelDownload, settings: settings), isNull);
     });
 

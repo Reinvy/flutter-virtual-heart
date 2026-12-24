@@ -1,4 +1,6 @@
 // Fitur Persona (FR-03) — layar setup/edit persona.
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,14 +39,22 @@ class PersonaSetupScreen extends ConsumerStatefulWidget {
 
 class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameFieldKey = GlobalKey();
+  final _nicknameFieldKey = GlobalKey();
   final _nameController = TextEditingController();
   final _nicknameController = TextEditingController();
+  final _nameFocus = FocusNode();
+  final _nicknameFocus = FocusNode();
 
   PersonaGender _gender = PersonaGender.girlfriend;
   PersonalityPreset _personality = PersonalityPreset.gentle;
   final Set<String> _selectedHobbies = {};
-  String _selectedAvatarId = 'gf_1';
+  String _gfAvatarId = 'gf_1';
+  String _bfAvatarId = 'bf_1';
   bool _isSaving = false;
+
+  String get _selectedAvatarId =>
+      _gender == PersonaGender.girlfriend ? _gfAvatarId : _bfAvatarId;
 
   @override
   void initState() {
@@ -56,7 +66,11 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
       _gender = existing.gender;
       _personality = existing.personalityPreset;
       _selectedHobbies.addAll(existing.hobbies);
-      _selectedAvatarId = existing.avatarId;
+      if (existing.gender == PersonaGender.girlfriend) {
+        _gfAvatarId = existing.avatarId;
+      } else {
+        _bfAvatarId = existing.avatarId;
+      }
     }
   }
 
@@ -64,6 +78,8 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
   void dispose() {
     _nameController.dispose();
     _nicknameController.dispose();
+    _nameFocus.dispose();
+    _nicknameFocus.dispose();
     super.dispose();
   }
 
@@ -73,17 +89,43 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
   void _switchGender(PersonaGender gender) {
     if (_gender == gender) return;
     HapticFeedback.selectionClick();
+    setState(() => _gender = gender);
+  }
+
+  void _selectAvatar(String id) {
     setState(() {
-      _gender = gender;
-      _selectedAvatarId = gender == PersonaGender.girlfriend ? 'gf_1' : 'bf_1';
+      if (_gender == PersonaGender.girlfriend) {
+        _gfAvatarId = id;
+      } else {
+        _bfAvatarId = id;
+      }
     });
   }
 
+  void _scrollToFirstInvalidField(AppStrings strings) {
+    final nameErr = validatePersonaName(strings, _nameController.text);
+    final targetKey = nameErr != null ? _nameFieldKey : _nicknameFieldKey;
+    final targetFocus = nameErr != null ? _nameFocus : _nicknameFocus;
+    final ctx = targetKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 220),
+        alignment: 0.2,
+      );
+    }
+    targetFocus.requestFocus();
+  }
+
   Future<void> _save() async {
-    if (_isSaving || !(_formKey.currentState?.validate() ?? false)) return;
-    await HapticFeedback.mediumImpact();
-    if (!mounted) return;
+    if (_isSaving) return;
+    final strings = ref.read(appStringsProvider);
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      _scrollToFirstInvalidField(strings);
+      return;
+    }
     setState(() => _isSaving = true);
+    unawaited(HapticFeedback.mediumImpact());
 
     try {
       final persona = PersonaConfig(
@@ -132,6 +174,7 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
         safeArea: false,
         body: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             children: [
               SafeArea(bottom: false, child: _buildHeader(strings)),
@@ -175,12 +218,14 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
                       horizontal: AppSizes.pageGutter,
                       vertical: AppSizes.spaceSm,
                     ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 640),
-                      child: PrimaryButton(
-                        label: strings.personaSave,
-                        loading: _isSaving,
-                        onPressed: _save,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: PrimaryButton(
+                          label: strings.personaSave,
+                          loading: _isSaving,
+                          onPressed: _save,
+                        ),
                       ),
                     ),
                   ),
@@ -303,29 +348,11 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel(strings.personaChooseAppearance),
-        SizedBox(
-          height: 88,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            itemCount: _currentAvatars.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSizes.spaceSm),
-            itemBuilder: (context, index) {
-              final avatar = _currentAvatars[index];
-              final selected = _selectedAvatarId == avatar.id;
-              return Semantics(
-                button: true,
-                selected: selected,
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _selectedAvatarId = avatar.id);
-                  },
-                  child: avatarCircle(context, avatar, 72, selected: selected),
-                ),
-              );
-            },
-          ),
+        PersonaAvatarPicker(
+          avatars: _currentAvatars,
+          selectedId: _selectedAvatarId,
+          onSelect: _selectAvatar,
+          itemSize: 72,
         ),
       ],
     );
@@ -333,13 +360,16 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
 
   Widget _buildNameSection(AppStrings strings) {
     return Column(
+      key: _nameFieldKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel(strings.personaPartnerName),
         TextFormField(
           controller: _nameController,
+          focusNode: _nameFocus,
           style: AppTextStyles.bodyMedium(),
           textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             hintText: strings.personaNameHint,
             prefixIcon: const Icon(Icons.badge_outlined, size: AppSizes.iconMd),
@@ -352,13 +382,16 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
 
   Widget _buildNicknameSection(AppStrings strings) {
     return Column(
+      key: _nicknameFieldKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel(strings.personaNickname),
         TextFormField(
           controller: _nicknameController,
+          focusNode: _nicknameFocus,
           style: AppTextStyles.bodyMedium(),
           textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
           decoration: InputDecoration(
             hintText: strings.personaNicknameHint,
             prefixIcon: const Icon(Icons.person_outline, size: AppSizes.iconMd),
@@ -374,42 +407,9 @@ class _PersonaSetupScreenState extends ConsumerState<PersonaSetupScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionLabel(strings.personaPersonality),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumns = constraints.maxWidth >= 520;
-            if (!twoColumns) {
-              return Column(
-                children: [
-                  for (final preset in PersonalityPreset.values)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: PersonalityOptionCard(
-                        preset: preset,
-                        selected: _personality == preset,
-                        onTap: () => setState(() => _personality = preset),
-                      ),
-                    ),
-                ],
-              );
-            }
-            final width = (constraints.maxWidth - AppSizes.spaceSm) / 2;
-            return Wrap(
-              spacing: AppSizes.spaceSm,
-              runSpacing: AppSizes.spaceSm,
-              children: [
-                for (final preset in PersonalityPreset.values)
-                  SizedBox(
-                    width: width,
-                    child: PersonalityOptionCard(
-                      preset: preset,
-                      selected: _personality == preset,
-                      compact: true,
-                      onTap: () => setState(() => _personality = preset),
-                    ),
-                  ),
-              ],
-            );
-          },
+        PersonalityPickerGrid(
+          selected: _personality,
+          onSelect: (preset) => setState(() => _personality = preset),
         ),
       ],
     );

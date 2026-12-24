@@ -50,9 +50,7 @@ Widget wrap({
       appSettingsProvider.overrideWith(
         () => notifier ?? FakeSettingsNotifier(settings ?? AppSettings()),
       ),
-      appStringsProvider.overrideWith(
-        (ref) => strings ?? const IndonesianStrings(),
-      ),
+      if (strings != null) appStringsProvider.overrideWith((ref) => strings),
     ],
     child: MaterialApp.router(routerConfig: router),
   );
@@ -167,4 +165,42 @@ void main() {
       expect(systemPopCalls, 1);
     },
   );
+
+  testWidgets('toggle bahasa ID/EN memperbarui AppSettings dan copy layar', (
+    tester,
+  ) async {
+    final notifier = FakeSettingsNotifier(AppSettings());
+    await tester.pumpWidget(wrap(notifier: notifier));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verifikasi Usia'), findsOneWidget);
+
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+
+    expect(notifier.saved?.language, AppLanguage.english);
+    expect(find.text('Age Verification'), findsOneWidget);
+    expect(find.text('Yes, I am 13 or older'), findsOneWidget);
+
+    await tester.tap(find.text('ID'));
+    await tester.pumpAndSettle();
+
+    expect(notifier.saved?.language, AppLanguage.indonesian);
+    expect(find.text('Verifikasi Usia'), findsOneWidget);
+  });
+
+  testWidgets('badge 13+ memiliki label aksesibilitas semantik', (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(wrap());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.bySemanticsLabel(const IndonesianStrings().ageGateBadgeSemantics),
+        findsOneWidget,
+      );
+    } finally {
+      handle.dispose();
+    }
+  });
 }

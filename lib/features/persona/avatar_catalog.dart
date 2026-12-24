@@ -164,20 +164,24 @@ Widget personaAvatar(
   return Container(
     width: size,
     height: size,
+    padding: EdgeInsets.all(size * 0.14),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: opt.base,
       border: Border.all(color: scheme.outlineVariant, width: 1),
     ),
     child: Center(
-      child: Text(
-        initial,
-        style:
-            textStyle ??
-            AppTextStyles.headingMedium(
-              context,
-              color: opt.accent,
-            ).copyWith(fontSize: size * 0.42, height: 1),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          initial,
+          style:
+              textStyle ??
+              AppTextStyles.headingMedium(
+                context,
+                color: opt.accent,
+              ).copyWith(fontSize: size * 0.42, height: 1),
+        ),
       ),
     ),
   );

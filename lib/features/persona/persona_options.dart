@@ -10,6 +10,7 @@ import '../../core/design/tokens/app_sizes.dart';
 import '../../core/design/tokens/text_styles.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../models/persona_config.dart';
+import 'avatar_catalog.dart';
 
 /// Daftar hobi pilihan (katalog tunggal).
 const kHobbiesList = [
@@ -27,20 +28,22 @@ const kHobbiesList = [
   'Writing',
 ];
 
-/// Validasi nama persona (2..32 karakter).
+/// Validasi nama persona (2..32 grapheme/karakter).
 String? validatePersonaName(AppStrings strings, String? value) {
   final text = value?.trim() ?? '';
-  if (text.isEmpty) return strings.personaNameEmpty;
-  if (text.length < 2) return strings.personaNameMin;
-  if (text.length > 32) return strings.personaNameMax;
+  final len = text.characters.length;
+  if (len == 0) return strings.personaNameEmpty;
+  if (len < 2) return strings.personaNameMin;
+  if (len > 32) return strings.personaNameMax;
   return null;
 }
 
-/// Validasi panggilan untuk pengguna (1..32 karakter).
+/// Validasi panggilan untuk pengguna (1..32 grapheme/karakter).
 String? validatePersonaNickname(AppStrings strings, String? value) {
   final text = value?.trim() ?? '';
-  if (text.isEmpty) return strings.personaNicknameEmpty;
-  if (text.length > 32) return strings.personaNameMax;
+  final len = text.characters.length;
+  if (len == 0) return strings.personaNicknameEmpty;
+  if (len > 32) return strings.personaNameMax;
   return null;
 }
 ({String emoji, String label, String description}) personalityVisual(
@@ -220,6 +223,7 @@ class PersonalityOptionCard extends ConsumerWidget {
                         Container(
                           width: 38,
                           height: 38,
+                          padding: const EdgeInsets.all(4),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainerLow,
@@ -228,9 +232,12 @@ class PersonalityOptionCard extends ConsumerWidget {
                             ),
                             border: Border.all(color: scheme.outlineVariant),
                           ),
-                          child: Text(
-                            data.emoji,
-                            style: const TextStyle(fontSize: 20),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              data.emoji,
+                              style: const TextStyle(fontSize: 20),
+                            ),
                           ),
                         ),
                         const SizedBox(width: AppSizes.spaceSm),
@@ -318,8 +325,9 @@ class HobbyChip extends StatelessWidget {
                 width: 1,
               ),
             ),
-            child: Row(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   label,
@@ -334,6 +342,119 @@ class HobbyChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pemilih avatar horizontal bersama (aksesibel dengan `InkWell` + label lokalisasi).
+class PersonaAvatarPicker extends ConsumerWidget {
+  const PersonaAvatarPicker({
+    super.key,
+    required this.avatars,
+    required this.selectedId,
+    required this.onSelect,
+    this.itemSize = 72,
+  });
+
+  final List<AvatarOpt> avatars;
+  final String selectedId;
+  final ValueChanged<String> onSelect;
+  final double itemSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = ref.watch(appStringsProvider);
+    return SizedBox(
+      height: itemSize + 16,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        itemCount: avatars.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSizes.spaceSm),
+        itemBuilder: (context, index) {
+          final opt = avatars[index];
+          final selected = selectedId == opt.id;
+          return Semantics(
+            button: true,
+            selected: selected,
+            label: strings.avatarLabel(opt.id),
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onSelect(opt.id);
+                },
+                customBorder: const CircleBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: avatarCircle(
+                    context,
+                    opt,
+                    itemSize,
+                    selected: selected,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Grid/daftar responsif pilihan kepribadian (1 kolom di ponsel, 2 kolom di >= 520dp).
+class PersonalityPickerGrid extends StatelessWidget {
+  const PersonalityPickerGrid({
+    super.key,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final PersonalityPreset selected;
+  final ValueChanged<PersonalityPreset> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoColumns = constraints.maxWidth >= 520;
+        if (!twoColumns) {
+          return Column(
+            children: [
+              for (final preset in PersonalityPreset.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: PersonalityOptionCard(
+                    preset: preset,
+                    selected: selected == preset,
+                    onTap: () => onSelect(preset),
+                  ),
+                ),
+            ],
+          );
+        }
+        final width = (constraints.maxWidth - AppSizes.spaceSm) / 2;
+        return Wrap(
+          spacing: AppSizes.spaceSm,
+          runSpacing: AppSizes.spaceSm,
+          children: [
+            for (final preset in PersonalityPreset.values)
+              SizedBox(
+                width: width,
+                child: PersonalityOptionCard(
+                  preset: preset,
+                  selected: selected == preset,
+                  compact: true,
+                  onTap: () => onSelect(preset),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

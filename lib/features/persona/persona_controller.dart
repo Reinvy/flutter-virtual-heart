@@ -1,13 +1,14 @@
 // Fitur Persona (FR-03, FR-10) — controller & provider persona.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:objectbox/objectbox.dart';
 
 import 'package:virtual_heart/services/database/objectbox_provider.dart';
 import '../../models/persona_config.dart';
 
 /// Mengelola [PersonaConfig] tunggal (aplikasi single-persona).
 ///
-/// - [save] menyimpan (membuat baru ATAU memutasi in-place — TIDAK menghapus
-///   box, memperbaiki bug lama yang selalu wipe saat edit).
+/// - [save] menyimpan secara atomik (membuat baru ATAU memutasi baris kanonik
+///   sambil membersihkan duplikat jika ada).
 /// - [reset] menghapus persona sepenuhnya.
 class PersonaNotifier extends Notifier<PersonaConfig?> {
   @override
@@ -21,16 +22,26 @@ class PersonaNotifier extends Notifier<PersonaConfig?> {
     return personas.first;
   }
 
-  /// Menyimpan [persona]. Jika sudah ada record, pertahankan [id] agar
-  /// ObjectBox meng-update, bukan menambah duplikat.
+  /// Menyimpan [persona]. Jika sudah ada record, pertahankan [id] kanonik agar
+  /// ObjectBox meng-update, bukan menambah duplikat (menjaga terhadap stale id).
   void save(PersonaConfig persona) {
     final db = ref.read(objectBoxServiceProvider);
-    final existing = db.personaBox.getAll()..sort((a, b) => a.id.compareTo(b.id));
-    if (existing.isNotEmpty && persona.id == 0) {
-      persona.id = existing.first.id;
-      persona.createdAt = existing.first.createdAt;
-    }
-    db.personaBox.put(persona);
+    db.store.runInTransaction(TxMode.write, () {
+      final existing = db.personaBox.getAll()
+        ..sort((a, b) => a.id.compareTo(b.id));
+      if (existing.isNotEmpty) {
+        persona.id = existing.first.id;
+        persona.createdAt = existing.first.createdAt;
+        if (existing.length > 1) {
+          db.personaBox.removeMany(
+            existing.skip(1).map((row) => row.id).toList(),
+          );
+        }
+      } else {
+        persona.id = 0;
+      }
+      db.personaBox.put(persona);
+    });
     state = persona;
   }
 

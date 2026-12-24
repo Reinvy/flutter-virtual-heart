@@ -1,4 +1,6 @@
 // Fitur Persona (FR-03) — bottom sheet edit persona (dari settings / profil).
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,11 +35,33 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
   final _nicknameCtrl = TextEditingController();
   PersonaGender _gender = PersonaGender.girlfriend;
   PersonalityPreset _personality = PersonalityPreset.gentle;
-  String _avatarId = 'gf_1';
+  String _gfAvatarId = 'gf_1';
+  String _bfAvatarId = 'bf_1';
   final Set<String> _hobbies = {};
+
+  String _initialName = '';
+  String _initialNickname = '';
+  PersonaGender _initialGender = PersonaGender.girlfriend;
+  PersonalityPreset _initialPersonality = PersonalityPreset.gentle;
+  String _initialAvatarId = 'gf_1';
+  Set<String> _initialHobbies = const {};
+
   bool _isSaving = false;
-  bool _dirty = false;
   bool _confirmingClose = false;
+
+  String get _avatarId =>
+      _gender == PersonaGender.girlfriend ? _gfAvatarId : _bfAvatarId;
+
+  bool get _hasChanges {
+    if (_nameCtrl.text.trim() != _initialName) return true;
+    if (_nicknameCtrl.text.trim() != _initialNickname) return true;
+    if (_gender != _initialGender) return true;
+    if (_personality != _initialPersonality) return true;
+    if (_avatarId != _initialAvatarId) return true;
+    if (_hobbies.length != _initialHobbies.length) return true;
+    return !_hobbies.containsAll(_initialHobbies);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -47,8 +71,19 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
       _nicknameCtrl.text = existing.nicknameForUser;
       _gender = existing.gender;
       _personality = existing.personalityPreset;
-      _avatarId = existing.avatarId;
+      if (existing.gender == PersonaGender.girlfriend) {
+        _gfAvatarId = existing.avatarId;
+      } else {
+        _bfAvatarId = existing.avatarId;
+      }
       _hobbies.addAll(existing.hobbies);
+
+      _initialName = existing.name.trim();
+      _initialNickname = existing.nicknameForUser.trim();
+      _initialGender = existing.gender;
+      _initialPersonality = existing.personalityPreset;
+      _initialAvatarId = existing.avatarId;
+      _initialHobbies = Set<String>.of(existing.hobbies);
     }
   }
 
@@ -62,13 +97,10 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
   List<AvatarOpt> get _currentAvatars =>
       avatarsFor(isGirlfriend: _gender == PersonaGender.girlfriend);
 
-  void _markDirty() => _dirty = true;
-
   Future<void> _save() async {
     if (_isSaving || !(_formKey.currentState?.validate() ?? false)) return;
-    await HapticFeedback.mediumImpact();
-    if (!mounted) return;
     setState(() => _isSaving = true);
+    unawaited(HapticFeedback.mediumImpact());
     try {
       final existing = ref.read(personaProvider);
       final persona = PersonaConfig(
@@ -83,7 +115,6 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
       );
       ref.read(personaProvider.notifier).save(persona);
       await _resyncNotifications();
-      _dirty = false;
       if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -102,9 +133,9 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
   }
 
   Future<void> _confirmClose() async {
-    if (_confirmingClose) return;
+    if (_isSaving || _confirmingClose) return;
     final strings = ref.read(appStringsProvider);
-    if (!_dirty) {
+    if (!_hasChanges) {
       Navigator.of(context).pop();
       return;
     }
@@ -212,13 +243,7 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
                             onSelectionChanged: (s) {
                               if (s.isEmpty) return;
                               HapticFeedback.selectionClick();
-                              setState(() {
-                                _markDirty();
-                                _gender = s.first;
-                                _avatarId = s.first == PersonaGender.girlfriend
-                                    ? 'gf_1'
-                                    : 'bf_1';
-                              });
+                              setState(() => _gender = s.first);
                             },
                           ),
                         ),
@@ -232,7 +257,6 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
                           ),
                           textCapitalization: TextCapitalization.words,
                           validator: _validateName,
-                          onChanged: (_) => _markDirty(),
                         ),
                         const SizedBox(height: AppSizes.spaceLg),
                         _label(context, strings.settingsSheetHowTheyCallYou),
@@ -244,57 +268,13 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
                           ),
                           textCapitalization: TextCapitalization.words,
                           validator: _validateNickname,
-                          onChanged: (_) => _markDirty(),
                         ),
                         const SizedBox(height: AppSizes.spaceLg),
                         _label(context, strings.settingsSheetPersonality),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final twoColumns = constraints.maxWidth >= 520;
-                            if (!twoColumns) {
-                              return Column(
-                                children: [
-                                  for (final preset in PersonalityPreset.values)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
-                                      child: PersonalityOptionCard(
-                                        preset: preset,
-                                        selected: _personality == preset,
-                                        onTap: () {
-                                          setState(() {
-                                            _markDirty();
-                                            _personality = preset;
-                                          });
-                                        },
-                                      ),
-                                    ),
-                                ],
-                              );
-                            }
-                            final width =
-                                (constraints.maxWidth - AppSizes.spaceSm) / 2;
-                            return Wrap(
-                              spacing: AppSizes.spaceSm,
-                              runSpacing: AppSizes.spaceSm,
-                              children: [
-                                for (final preset in PersonalityPreset.values)
-                                  SizedBox(
-                                    width: width,
-                                    child: PersonalityOptionCard(
-                                      preset: preset,
-                                      selected: _personality == preset,
-                                      compact: true,
-                                      onTap: () {
-                                        setState(() {
-                                          _markDirty();
-                                          _personality = preset;
-                                        });
-                                      },
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
+                        PersonalityPickerGrid(
+                          selected: _personality,
+                          onSelect: (preset) =>
+                              setState(() => _personality = preset),
                         ),
                         const SizedBox(height: AppSizes.spaceLg),
                         _label(context, strings.personaHobbies),
@@ -325,41 +305,19 @@ class _PersonaEditSheetState extends ConsumerState<PersonaEditSheet> {
                         ),
                         const SizedBox(height: AppSizes.spaceLg),
                         _label(context, strings.settingsSheetChooseAvatar),
-                        SizedBox(
-                          height: 80,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 2,
-                              vertical: 4,
-                            ),
-                            itemCount: _currentAvatars.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: AppSizes.spaceSm),
-                            itemBuilder: (_, i) {
-                              final opt = _currentAvatars[i];
-                              final selected = _avatarId == opt.id;
-                              return Semantics(
-                                button: true,
-                                selected: selected,
-                                child: GestureDetector(
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() {
-                                      _markDirty();
-                                      _avatarId = opt.id;
-                                    });
-                                  },
-                                  child: avatarCircle(
-                                    context,
-                                    opt,
-                                    64,
-                                    selected: selected,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                        PersonaAvatarPicker(
+                          avatars: _currentAvatars,
+                          selectedId: _avatarId,
+                          itemSize: 64,
+                          onSelect: (id) {
+                            setState(() {
+                              if (_gender == PersonaGender.girlfriend) {
+                                _gfAvatarId = id;
+                              } else {
+                                _bfAvatarId = id;
+                              }
+                            });
+                          },
                         ),
                         const SizedBox(height: AppSizes.spaceXl),
                       ],

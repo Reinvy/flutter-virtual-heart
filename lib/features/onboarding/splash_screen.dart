@@ -15,8 +15,6 @@ import '../../core/design/tokens/text_styles.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/router/app_router.dart';
 import '../../services/ai/model_service.dart';
-import '../../services/notification_service.dart';
-
 import 'package:virtual_heart/services/settings/settings_service.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -50,14 +48,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       final modelReadyFuture = _loadModelReady();
       await Future<void>.delayed(const Duration(seconds: 2));
       final isModelReady = await modelReadyFuture;
-      if (!isModelReady) {
-        route = '${AppRoutes.modelDownload}?auto=1';
-      } else if (NotificationService().hasPendingTap &&
-          NotificationService().takePendingTap() == kNotificationPayloadChat) {
-        route = AppRoutes.chat;
-      } else {
-        route = AppRoutes.hub;
-      }
+      route = isModelReady ? AppRoutes.hub : '${AppRoutes.modelDownload}?auto=1';
     }
 
     if (!mounted) return;
@@ -90,34 +81,47 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       child: AppScaffold(
         safeArea: false,
         body: SafeArea(
-          child: Center(
-            child: Padding(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSizes.pageGutter,
+                vertical: AppSizes.spaceLg,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ResonanceMark(size: 112, animate: true),
-                  const SizedBox(height: AppSizes.spaceXl),
-                  Text(
-                    strings.appName,
-                    style: AppTextStyles.displayHero(
-                      context,
-                      color: AppColors.primaryDeepFor(context),
-                    ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - AppSizes.spaceLg * 2)
+                      .clamp(0, double.infinity),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const ResonanceMark(size: 112, animate: true),
+                      const SizedBox(height: AppSizes.spaceXl),
+                      Text(
+                        strings.appName,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.displayHero(
+                          context,
+                          color: AppColors.primaryDeepFor(context),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        strings.appTagline.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.sectionLabel(
+                          color: AppColors.textSecondaryFor(context),
+                        ).copyWith(letterSpacing: 2.0),
+                      ),
+                      const SizedBox(height: 40),
+                      Semantics(
+                        label: strings.splashLoadingSemantics,
+                        child: const _BootHairline(),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    strings.appTagline.toUpperCase(),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.sectionLabel(
-                      color: AppColors.textSecondaryFor(context),
-                    ).copyWith(letterSpacing: 2.0),
-                  ),
-                  const SizedBox(height: 40),
-                  const _BootHairline(),
-                ],
+                ),
               ),
             ),
           ),
@@ -138,7 +142,7 @@ class _BootHairlineState extends State<_BootHairline>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 1100),
   );
 
   bool _motionOk = false;
@@ -150,7 +154,7 @@ class _BootHairlineState extends State<_BootHairline>
     if (ok == _motionOk) return;
     _motionOk = ok;
     if (ok) {
-      _controller.repeat();
+      _controller.repeat(reverse: true);
     } else {
       _controller.stop();
     }
@@ -180,7 +184,8 @@ class _BootHairlineState extends State<_BootHairline>
               AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) {
-                  final x = (_controller.value * 2 - 1) * 0.85;
+                  final curved = Curves.easeInOut.transform(_controller.value);
+                  final x = (curved * 2 - 1) * 0.85;
                   return Align(
                     alignment: Alignment(x, 0),
                     child: Container(

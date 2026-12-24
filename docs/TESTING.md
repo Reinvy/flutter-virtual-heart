@@ -59,11 +59,16 @@ diam-diam.
 | `test/features/chat/chat_bubble_test.dart` | kapsul user solid, editorial thread AI, timestamp, speaker, gambar disanitasi |
 | `test/features/chat/chat_flow_test.dart` | `InputBar` `isVoice`, `retryLastResponse`, `summaryMessageCount`, `cancelGeneration`, mode Cloud BYOK multi-turn & `enableBackgroundTasks=false` & HTTP 401 |
 | `test/features/chat/input_bar_test.dart` | hint, kirim, batas 2000 & `maxLength` dinamis Cloud, counter, tombol stop, indikator `isTranscribing` |
-| `test/features/hub/companion_hub_screen_test.dart` | status persona, memori, starter → input chat |
+| `test/features/hub/companion_hub_screen_test.dart` | sapaan waktu, intensitas mood `%`, shuffle starter kontekstual → input chat, snapshot Cloud/Lokal → `/model-download`, 480dp @ 2.0x no-overflow |
 | `test/features/memory/memory_screen_test.dart` | empty state, grouping kategori, pencarian |
+| `test/features/model/cloud_provider_editor_test.dart` | searchable `_ModelPickerSheet`, validasi JSON header & Anthropic `thinkingBudget >= 1024`, `maxPromptChars >= 6000`, `syncActiveCloudProfile` |
+| `test/features/model/model_download_screen_test.dart` | tab Lokal/Cloud, badge RAM, HF token toggle & gated prompt, banner `switchToLocalMode`, kartu model kustom, CTA Lanjut ke Beranda |
 | `test/features/model/model_error_text_test.dart` | setiap `ModelErrorKind` (termasuk `timeout`/`invalidConfig`) punya pesan ID/EN |
 | `test/features/navigation/main_shell_test.dart` | 4-tab `MainShellScaffold` (320 dp, 2.0x textScale, `SemanticsAction.tap`, `NavigationRail` ≥ 600dp, sinkron `activeShellTabProvider` & back navigation) |
-| `test/features/onboarding/age_gate_test.dart` | teks ID/EN, konfirmasi menyimpan `isAgeVerified`, tautan privasi, & double-back exit |
+| `test/features/onboarding/age_gate_test.dart` | teks ID/EN, toggle bahasa ID/EN, semantics badge `13+`, konfirmasi `isAgeVerified`, tautan privasi, & double-back exit |
+| `test/features/onboarding/onboarding_screen_test.dart` | 3 halaman, header stabil di halaman 3, indikator langkah klik, reduced motion, & back antar halaman |
+| `test/features/onboarding/splash_screen_test.dart` | layar mungil 2.0x no-overflow, semantics loading, navigasi ke `/age-gate`, `/hub`, & `/model-download?auto=1` |
+| `test/features/persona/persona_flow_test.dart` | `PersonaNotifier.save()` deduplikasi atomik, `PersonaSetupScreen` validasi & avatar per gender, `PersonaEditSheet` `_hasChanges` hobi, `HobbyChip` 320dp @ 2.0x |
 | `test/features/settings/privacy_screen_test.dart` | judul/kebijakan hybrid/tombol kembali (ID + EN) |
 | `test/features/settings/section_overflow_test.dart` | Appearance/Language/Model (Lokal & Cloud BYOK)/Voice (ElevenLabs + OpenAI)/`CloudProviderEditorSheet`/`CloudSpeechConfigSheet` tidak overflow di 320 dp |
 
