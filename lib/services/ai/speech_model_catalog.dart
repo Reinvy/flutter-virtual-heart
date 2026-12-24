@@ -2,10 +2,12 @@
 import 'package:flutter_edge_ai/flutter_edge_ai.dart' as edge_ai;
 
 /// Opsi model speech (TTS atau STT) yang bisa diunduh pengguna.
+///
+/// Deskripsi tampilan pengguna diambil dari `AppStrings.speechModelDescription(id)`
+/// agar terlokalisasi penuh (ID & EN).
 class SpeechModelOption {
   final String id; // 'inflect' | 'matcha' | 'qwen3' | 'moonshine'
   final String name;
-  final String description;
   final String sizeLabel;
   final bool isTts;
   final String? baseUrl; // TTS: fromNetwork(baseUrl); STT: model + tokenizer terpisah
@@ -13,7 +15,6 @@ class SpeechModelOption {
   const SpeechModelOption({
     required this.id,
     required this.name,
-    required this.description,
     required this.sizeLabel,
     required this.isTts,
     this.baseUrl,
@@ -37,8 +38,7 @@ const kTtsModelOptions = <SpeechModelOption>[
   SpeechModelOption(
     id: 'inflect',
     name: 'Inflect-Nano-v2',
-    description: 'Ringan & sangat cepat (EN). Default.',
-    sizeLabel: '8 MB',
+    sizeLabel: '36 MB',
     isTts: true,
     baseUrl:
         'https://huggingface.co/sasha-denisov/inflect-nano-v2-litert/resolve/main/',
@@ -46,7 +46,6 @@ const kTtsModelOptions = <SpeechModelOption>[
   SpeechModelOption(
     id: 'matcha',
     name: 'Matcha-TTS',
-    description: 'Suara lebih natural (22050 Hz).',
     sizeLabel: '~100 MB',
     isTts: true,
     baseUrl: 'https://huggingface.co/litert-community/Matcha-TTS/resolve/main/',
@@ -54,7 +53,6 @@ const kTtsModelOptions = <SpeechModelOption>[
   SpeechModelOption(
     id: 'qwen3',
     name: 'Qwen3-TTS',
-    description: 'Multilingual (11 bahasa) — butuh ~6 GB RAM.',
     sizeLabel: '1.9 GB',
     isTts: true,
     baseUrl:
@@ -67,8 +65,7 @@ const kSttModelOptions = <SpeechModelOption>[
   SpeechModelOption(
     id: 'moonshine',
     name: 'Moonshine-Tiny',
-    description: 'Transkripsi on-device (raw PCM 16 kHz).',
-    sizeLabel: '75 MB',
+    sizeLabel: '111 MB',
     isTts: false,
   ),
 ];

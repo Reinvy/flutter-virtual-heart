@@ -6,26 +6,35 @@
 import 'package:flutter_edge_ai/flutter_edge_ai.dart' as edge_ai;
 
 /// Opsi model yang bisa dipilih pengguna.
+///
+/// Deskripsi tampilan pengguna selalu diambil dari `AppStrings.modelDescription(id)`
+/// agar terlokalisasi penuh (ID & EN).
 class ModelOption {
   final String id;
   final String name;
-  final String description;
   final String fileName;
   final String url;
   final String fileType; // 'litertlm' | 'task'
   final String modelType; // 'qwen' | 'smollm' | 'deepseek' | 'gemmaIt'
   final String sizeLabel;
+  final int sizeBytes;
+  final int minRamGb;
+  final int contextWindow;
+  final bool isReasoning;
   final bool gated; // butuh HuggingFace token
 
   const ModelOption({
     required this.id,
     required this.name,
-    required this.description,
     required this.fileName,
     required this.url,
     required this.fileType,
     required this.modelType,
     required this.sizeLabel,
+    this.sizeBytes = 0,
+    this.minRamGb = 4,
+    this.contextWindow = 2048,
+    this.isReasoning = false,
     this.gated = false,
   });
 
@@ -48,7 +57,6 @@ const kModelOptions = <ModelOption>[
   ModelOption(
     id: 'qwen2.5-1.5b',
     name: 'Qwen 2.5 1.5B',
-    description: 'Multibahasa, kuat & seimbang — default VirtualHeart.',
     fileName: 'Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm',
     url:
         'https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/'
@@ -56,11 +64,13 @@ const kModelOptions = <ModelOption>[
     fileType: 'litertlm',
     modelType: 'qwen',
     sizeLabel: '1.6 GB',
+    sizeBytes: 1717986918,
+    minRamGb: 6,
+    contextWindow: 4096,
   ),
   ModelOption(
     id: 'qwen2.5-0.5b',
     name: 'Qwen 2.5 0.5B',
-    description: 'Ringan & cepat — cocok perangkat RAM rendah.',
     fileName: 'Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv4096.task',
     url:
         'https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/'
@@ -68,11 +78,13 @@ const kModelOptions = <ModelOption>[
     fileType: 'task',
     modelType: 'qwen',
     sizeLabel: '0.5 GB',
+    sizeBytes: 536870912,
+    minRamGb: 4,
+    contextWindow: 4096,
   ),
   ModelOption(
     id: 'smollm-135m',
     name: 'SmolLM 135M',
-    description: 'Ultra-ringan (135 MB) — untuk perangkat sangat terbatas.',
     fileName: 'SmolLM-135M-Instruct-q8_ekv2048.task',
     url:
         'https://huggingface.co/litert-community/SmolLM-135M-Instruct/resolve/main/'
@@ -80,11 +92,13 @@ const kModelOptions = <ModelOption>[
     fileType: 'task',
     modelType: 'smollm',
     sizeLabel: '135 MB',
+    sizeBytes: 141557760,
+    minRamGb: 3,
+    contextWindow: 2048,
   ),
   ModelOption(
     id: 'deepseek-r1-1.5b',
     name: 'DeepSeek R1 1.5B',
-    description: 'Penalaran mendalam — untuk percakapan yang reflektif.',
     fileName: 'DeepSeek-R1-Distill-Qwen-1.5B-q8_ekv4096.task',
     url:
         'https://huggingface.co/litert-community/DeepSeek-R1-Distill-Qwen-1.5B/resolve/main/'
@@ -92,11 +106,14 @@ const kModelOptions = <ModelOption>[
     fileType: 'task',
     modelType: 'deepseek',
     sizeLabel: '1.7 GB',
+    sizeBytes: 1825361100,
+    minRamGb: 6,
+    contextWindow: 4096,
+    isReasoning: true,
   ),
   ModelOption(
     id: 'gemma3-1b',
     name: 'Gemma 3 1B',
-    description: 'Google Gemma — butuh akses & token HuggingFace (gated).',
     fileName: 'Gemma3-1B-IT-multi-prefill-seq-q4_ekv4096.litertlm',
     url:
         'https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/'
@@ -104,6 +121,9 @@ const kModelOptions = <ModelOption>[
     fileType: 'litertlm',
     modelType: 'gemmaIt',
     sizeLabel: '0.5 GB',
+    sizeBytes: 555745280,
+    minRamGb: 4,
+    contextWindow: 4096,
     gated: true,
   ),
 ];
@@ -111,15 +131,20 @@ const kModelOptions = <ModelOption>[
 /// Model default bila pengguna langsung lanjut tanpa memilih.
 ModelOption get kDefaultModelOption => kModelOptions.first;
 
+/// Cari opsi katalog berdasarkan nama file; mengembalikan `null` jika tidak ada
+/// (mis. model kustom hasil unggahan file lokal).
+ModelOption? tryModelOptionByFileName(String? fileName) {
+  final target = fileName?.trim().toLowerCase();
+  if (target == null || target.isEmpty) return null;
+  for (final opt in kModelOptions) {
+    if (opt.fileName.toLowerCase() == target) return opt;
+  }
+  return null;
+}
+
 /// Cari opsi katalog berdasarkan nama file; fallback ke model default.
 ///
 /// Dipakai saat pengguna meng-upload file sendiri: identitas model yang
 /// dipakai `FlutterEdgeAi.isModelInstalled` adalah **nama file**, bukan id.
-ModelOption modelOptionByFileName(String? fileName) {
-  final target = fileName?.trim().toLowerCase();
-  if (target == null || target.isEmpty) return kDefaultModelOption;
-  for (final opt in kModelOptions) {
-    if (opt.fileName.toLowerCase() == target) return opt;
-  }
-  return kDefaultModelOption;
-}
+ModelOption modelOptionByFileName(String? fileName) =>
+    tryModelOptionByFileName(fileName) ?? kDefaultModelOption;

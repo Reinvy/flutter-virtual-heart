@@ -22,10 +22,26 @@ void main() {
       expect(modelOptionByFileName('  ${file.toUpperCase()} ').id, 'qwen2.5-1.5b');
     });
 
-    test('nama file tak dikenal → model default', () {
+    test('nama file tak dikenal → model default, tryModelOptionByFileName → null', () {
       expect(modelOptionByFileName('model-kustom-saya.litertlm').id, 'qwen2.5-1.5b');
       expect(modelOptionByFileName(null).id, 'qwen2.5-1.5b');
       expect(modelOptionByFileName('   ').id, 'qwen2.5-1.5b');
+      expect(tryModelOptionByFileName('model-kustom-saya.litertlm'), isNull);
+      expect(tryModelOptionByFileName(null), isNull);
+    });
+
+    test('metadata kapasitas RAM, contextWindow, dan isReasoning akurat', () {
+      expect(kDefaultModelOption.contextWindow, 4096);
+      expect(kDefaultModelOption.minRamGb, 6);
+      expect(kDefaultModelOption.sizeBytes, greaterThan(0));
+      expect(
+        tryModelOptionByFileName('SmolLM-135M-Instruct-q8_ekv2048.task')!.contextWindow,
+        2048,
+      );
+      expect(
+        tryModelOptionByFileName('DeepSeek-R1-Distill-Qwen-1.5B-q8_ekv4096.task')!.isReasoning,
+        isTrue,
+      );
     });
 
     test('pemetaan tipe model & file ke API flutter_edge_ai', () {
@@ -51,16 +67,18 @@ void main() {
   });
 
   group('katalog speech', () {
-    test('TTS default Inflect dengan tipe edge_ai', () {
+    test('TTS default Inflect dengan tipe edge_ai dan ukuran akurat', () {
       expect(ttsModelById(null).id, 'inflect');
+      expect(ttsModelById('inflect').sizeLabel, '36 MB');
       expect(ttsModelById('matcha').edgeAiTtsType!.name, 'matcha');
       expect(ttsModelById('qwen3').edgeAiTtsType!.name, 'qwen3');
       expect(ttsModelById('inflect').edgeAiTtsType!.name, 'inflect');
       expect(ttsModelById('tidak-ada').id, 'inflect');
     });
 
-    test('STT default moonshine', () {
+    test('STT default moonshine dengan ukuran akurat', () {
       expect(sttModelById(null).id, 'moonshine');
+      expect(sttModelById('moonshine').sizeLabel, '111 MB');
       expect(sttModelById('moonshine').edgeAiSttType!.name, 'moonshine');
       expect(sttModelById('moonshine').edgeAiTtsType, isNull);
       expect(ttsModelById('inflect').edgeAiSttType, isNull);

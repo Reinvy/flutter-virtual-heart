@@ -406,6 +406,7 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
             padding: const EdgeInsets.only(bottom: AppSizes.spaceXs),
             child: _ModelTile(
               option: opt,
+              description: strings.modelDescription(opt.id),
               selected: _selected?.id == opt.id,
               active: activeReady && activeFile == opt.fileName,
               activeLabel: strings.modelActive,
@@ -639,7 +640,6 @@ class _ModelDownloadScreenState extends ConsumerState<ModelDownloadScreen> {
       final option = ModelOption(
         id: basename,
         name: basename,
-        description: basename,
         fileName: basename,
         url: '',
         fileType: isLiteRtl ? 'litertlm' : 'task',
@@ -845,6 +845,7 @@ class _CloudProfileTile extends StatelessWidget {
 class _ModelTile extends StatelessWidget {
   const _ModelTile({
     required this.option,
+    required this.description,
     required this.selected,
     required this.active,
     required this.activeLabel,
@@ -853,6 +854,7 @@ class _ModelTile extends StatelessWidget {
   });
 
   final ModelOption option;
+  final String description;
   final bool selected;
   final bool active;
   final String activeLabel;
@@ -919,7 +921,7 @@ class _ModelTile extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSizes.spaceXxs),
                         Text(
-                          option.description,
+                          description,
                           style: AppTextStyles.bodySmall(
                             color: scheme.onSurfaceVariant,
                           ),

@@ -175,8 +175,11 @@ class AppSettings {
       sttBackend: _voiceBackends.contains(sttBackend) ? sttBackend : 'system',
       ttsModel: _ttsModels.contains(ttsModel) ? ttsModel : 'inflect',
       sttModel: 'moonshine',
+      modelVariant: modelVariant.trim(),
       modelSource: _modelSources.contains(modelSource) ? modelSource : '',
+      modelUrl: modelUrl.trim(),
       activeCloudProfileId: activeCloudProfileId < 0 ? 0 : activeCloudProfileId,
+      summaryMessageCount: summaryMessageCount < 0 ? 0 : summaryMessageCount,
       notificationMorningTime: isValidMorningTime(notificationMorningTime)
           ? notificationMorningTime
           : '08:00',

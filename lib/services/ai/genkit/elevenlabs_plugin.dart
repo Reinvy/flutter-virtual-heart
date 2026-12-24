@@ -1,4 +1,5 @@
 // Custom GenkitPlugin untuk ElevenLabs Cloud TTS & STT Scribe + API daftar suara.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -165,14 +166,18 @@ class ElevenLabsGenkitPlugin extends GenkitPlugin {
         final client = httpClient ?? http.Client();
         try {
           ctx.cancel?.throwIfCancelled();
-          final response = await client.post(
-            uri,
-            headers: {
-              'xi-api-key': apiKey.trim(),
-              'Content-Type': 'application/json',
-              'Accept': mime,
-            },
-            body: jsonEncode(payload),
+          final response = await _awaitWithCancel(
+            client.post(
+              uri,
+              headers: {
+                'xi-api-key': apiKey.trim(),
+                'Content-Type': 'application/json',
+                'Accept': mime,
+              },
+              body: jsonEncode(payload),
+            ),
+            cancelToken: ctx.cancel,
+            onAbort: ownClient ? client.close : null,
           );
           ctx.cancel?.throwIfCancelled();
 
@@ -282,8 +287,16 @@ class ElevenLabsGenkitPlugin extends GenkitPlugin {
         final client = httpClient ?? http.Client();
         try {
           ctx.cancel?.throwIfCancelled();
-          final streamed = await client.send(request);
-          final response = await http.Response.fromStream(streamed);
+          final streamed = await _awaitWithCancel(
+            client.send(request),
+            cancelToken: ctx.cancel,
+            onAbort: ownClient ? client.close : null,
+          );
+          final response = await _awaitWithCancel(
+            http.Response.fromStream(streamed),
+            cancelToken: ctx.cancel,
+            onAbort: ownClient ? client.close : null,
+          );
           ctx.cancel?.throwIfCancelled();
 
           if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -314,7 +327,10 @@ abstract final class ElevenLabsVoicesApi {
     required String apiKey,
     String? baseUrl,
     http.Client? httpClient,
+    Duration timeout = const Duration(seconds: 20),
+    CancellationToken? cancelToken,
   }) async {
+    cancelToken?.throwIfCancelled();
     final cleanKey = apiKey.trim();
     if (cleanKey.isEmpty) {
       throw GenkitException(
@@ -327,9 +343,15 @@ abstract final class ElevenLabsVoicesApi {
     final ownClient = httpClient == null;
     final client = httpClient ?? http.Client();
     try {
-      final response = await client.get(
-        uri,
-        headers: {'xi-api-key': cleanKey, 'Accept': 'application/json'},
+      final response = await _awaitWithCancel(
+        client
+            .get(
+              uri,
+              headers: {'xi-api-key': cleanKey, 'Accept': 'application/json'},
+            )
+            .timeout(timeout),
+        cancelToken: cancelToken,
+        onAbort: ownClient ? client.close : null,
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw _mapHttpError('ElevenLabs Voices', response.statusCode, response.body);
@@ -479,4 +501,33 @@ GenkitException _mapHttpError(String source, int statusCode, String body) {
     }
   } catch (_) {}
   return GenkitException('$source failed ($detail)', status: status);
+}
+
+Future<T> _awaitWithCancel<T>(
+  Future<T> future, {
+  CancellationToken? cancelToken,
+  void Function()? onAbort,
+}) async {
+  if (cancelToken == null) return future;
+  cancelToken.throwIfCancelled();
+
+  final completer = Completer<T>();
+  unawaited(
+    future.then(
+      (value) {
+        if (!completer.isCompleted) completer.complete(value);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!completer.isCompleted) completer.completeError(error, stackTrace);
+      },
+    ),
+  );
+  unawaited(
+    cancelToken.whenCancelled.then((_) {
+      if (completer.isCompleted) return;
+      onAbort?.call();
+      completer.completeError(CancelledException(token: cancelToken));
+    }),
+  );
+  return completer.future;
 }

@@ -94,33 +94,35 @@ Menyimpan konfigurasi non-rahasia untuk Cloud TTS & Cloud STT:
 Seluruh API key BYOK disimpan terenkripsi lewat `flutter_secure_storage`
 (`lib/services/ai/secret_store.dart`), bukan di ObjectBox maupun `SharedPreferences`:
 
-- LLM per profil: `byok_llm_<profileKey>`
-- Speech: `byok_speech_elevenlabs`, `byok_speech_openai_tts`, `byok_speech_openai_stt`,
-  `byok_speech_google`
+- LLM per profil: `vh_llm_key_<profileKey>`
+- Speech: `vh_speech_key_elevenlabs`, `vh_speech_key_openai_tts`, `vh_speech_key_openai_stt`,
+  `vh_speech_key_google`
+
 ### `PersonaConfig`
 
 `id`, `name`, `nicknameForUser`, `avatarId`, `createdAt` (`PropertyType.date`),
 `genderIndex` (`PersonaGender {girlfriend, boyfriend}`), `personalityPresetIndex`
-(`PersonalityPreset {gentle, cheerful, mature, mysterious}`), `hobbies` (`List<String>`).
+(`PersonalityPreset {gentle, cheerful, mature, mysterious}`), `hobbies` (`List<String>`, disalin
+defensif di konstruktor).
 Tidak ada `voiceId` — pemilihan suara bersifat global (`AppSettings.tts*`), bukan per-persona.
 
 ### `Message`
 
 `id`, `content`, `isVoice` (bool), `mood` (String?, nama `MoodType` saat jawaban dibuat),
-`timestamp` (`date`), `roleIndex` (`MessageRole {user, assistant}`), `isBlocked` (bool, default
-`false`). Pesan `isBlocked` tetap tampil di UI tetapi tidak pernah masuk prompt, ringkasan,
-ekstraksi memori, maupun skoring mood.
+`timestamp` (`@Index()`, `date`), `roleIndex` (`MessageRole {user, assistant}`), `isBlocked`
+(bool, default `false`). Pesan `isBlocked` tetap tampil di UI tetapi tidak pernah masuk prompt,
+ringkasan, ekstraksi memori, maupun skoring mood.
 
 ### `MemoryFact`
 
-`id`, `key`, `value`, `sourceSnippet` (String?, potongan pesan user pemicu),
+`id`, `key` (`@Index()`), `value`, `sourceSnippet` (String?, potongan pesan user pemicu),
 `createdAt`, `lastReferencedAt` (`date`, diperbarui setiap fakta dipakai di prompt),
 `categoryIndex` (`MemoryCategory {personal, event, preference, date}`).
 
 ### `MoodState`
 
-`id`, `intensity` (double 0–1), `lastUpdatedAt`, `lastInteractionAt` (`date`),
-`currentIndex` (`MoodType {happy, longing, playful, sad, excited}`).
+`id`, `intensity` (double 0–1, di-clamp aman terhadap `NaN`/di luar rentang), `lastUpdatedAt`,
+`lastInteractionAt` (`date`), `currentIndex` (`MoodType {happy, longing, playful, sad, excited}`).
 
 ## 2. Box & konvensi
 
@@ -135,9 +137,9 @@ ekstraksi memori, maupun skoring mood.
 | `cloudSpeechConfigBox` | `CloudSpeechConfig` |
 
 - **Single-row convention**: `AppSettings`, `PersonaConfig`, `MoodState`, `CloudSpeechConfig`
-  dibaca dengan memilih baris **id terkecil** lalu menghapus duplikat (`getOrCreateSettings`,
-  `getOrCreateCloudSpeechConfig`, `PersonaNotifier.build`, `MoodService.getCurrentMood`). Tidak
-  ada `@Unique`, jadi kanonikalisasi dilakukan di kode.
+  dibaca dengan memilih baris **id terkecil** lalu menghapus duplikat secara atomik dalam transaksi
+  tulis (`getOrCreateSettings`, `getOrCreateCloudSpeechConfig`, `PersonaNotifier.build`,
+  `MoodService.getCurrentMood`). Tidak ada `@Unique`, jadi kanonikalisasi dilakukan di kode.
 - Tidak ada relasi ObjectBox; seluruh asosiasi dilakukan lewat query/box langsung.
 - Store dibuka di `getApplicationDocumentsDirectory()/virtualheartdb`.
 
@@ -145,9 +147,9 @@ ekstraksi memori, maupun skoring mood.
 
 | Aksi | Yang dihapus | Yang dipertahankan |
 | --- | --- | --- |
-| Hapus semua percakapan (`AppSettingsNotifier.deleteAllConversations`) | semua `Message` + `conversationSummary` + `summaryMessageCount=0` (satu transaksi) | persona, memori, mood, profil cloud, settings lain |
-| Reset persona (`AppSettingsNotifier.resetPersonaData`) | `personaBox`, `memoryFactBox`, `moodStateBox`, `messageBox`; `isPersonaSetup=false`; `conversationSummary=''`; `summaryMessageCount=0` (satu transaksi) | model + profil cloud + settings lain (tema/bahasa/suara/notifikasi) |
-| Reset semua data (`AppSettingsNotifier.resetAllData`) | persona, memori, mood, pesan, settings, `aiProviderProfileBox`, `cloudSpeechConfigBox`, seluruh API key BYOK di `SecretStore`, token `hf_token`, file `virtualheart_*.txt` | **file model lokal** + identitas model (`modelVariant`/`modelSource`/`modelUrl` disalin ke settings baru, `aiMode=local`) |
+| Hapus semua percakapan (`AppSettingsNotifier.deleteAllConversations`) | semua `Message` + `conversationSummary` + `summaryMessageCount=0` (satu transaksi atomik) | persona, memori, mood, profil cloud, settings lain |
+| Reset persona (`AppSettingsNotifier.resetPersonaData`) | `personaBox`, `memoryFactBox`, `moodStateBox`, `messageBox`; `isPersonaSetup=false`; `conversationSummary=''`; `summaryMessageCount=0` (satu transaksi atomik) | model + profil cloud + settings lain (tema/bahasa/suara/notifikasi) |
+| Reset semua data (`AppSettingsNotifier.resetAllData`) | persona, memori, mood, pesan, settings, `aiProviderProfileBox`, `cloudSpeechConfigBox`, seluruh API key BYOK di `SecretStore` (beserta fallback `knownKeys`), token `hf_token`, file `virtualheart_*.txt`, rekaman sementara `vh_stt_*.wav`, direktori backup `virtualheartdb.corrupt-*`, dan file unggahan model tak terpakai | **file model lokal aktif** + identitas model (`modelVariant`/`modelSource`/`modelUrl` disalin ke settings baru, `aiMode=local`) |
 
 `resetAllData` mempertahankan identitas model lokal agar model 1–2 GB yang sudah diunduh tidak perlu
 diunduh ulang, sekaligus menghapus seluruh profil Cloud BYOK dan seluruh API key terenkripsi. Aksi
@@ -162,7 +164,8 @@ destruktif menunggu `ChatNotifier.cancelGeneration()` (generasi + post-process) 
 Bila `openStore` gagal (file store korup/tidak kompatibel), `ObjectBoxService.create()`:
 1. mencatat kegagalan (`AppLogger.warn`),
 2. mengganti nama direktori `virtualheartdb` menjadi `virtualheartdb.corrupt-<timestamp>`,
-3. mencoba `openStore` sekali lagi.
+3. memangkas backup korup lama (menyimpan maksimal 2 backup terbaru),
+4. mencoba `openStore` sekali lagi.
 
 Bila percobaan kedua gagal, error dilempar dan `main()` menampilkan `BootstrapErrorApp`. Data
 lama tidak dihapus — hanya dipindahkan, sehingga masih bisa diperiksa manual.

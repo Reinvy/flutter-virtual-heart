@@ -122,5 +122,46 @@ void main() {
       expect(hobi.lastReferencedAt, stamp);
       expect(result.upserts.any((f) => result.deleteIds.contains(f.id)), isFalse);
     });
+
+    test('mergeFacts tidak memutasi instance di daftar existing', () {
+      final original = MemoryFact(id: 5, key: 'kota', value: 'Jakarta');
+      final result = mergeFacts(
+        existing: [original],
+        incoming: [MemoryFact(key: 'kota', value: 'Surabaya')],
+        sourceSnippet: 'pindah',
+      );
+
+      expect(original.value, 'Jakarta');
+      expect(result.upserts.single.id, 5);
+      expect(result.upserts.single.value, 'Surabaya');
+    });
+
+    test('duplikat key yang sudah ada di existing dibersihkan ke deleteIds', () {
+      final t1 = DateTime(2026, 1, 1);
+      final t2 = DateTime(2026, 1, 5);
+      final result = mergeFacts(
+        existing: [
+          MemoryFact(id: 10, key: 'Nama', value: 'Lama', lastReferencedAt: t1, createdAt: t1),
+          MemoryFact(id: 11, key: 'nama', value: 'Baru', lastReferencedAt: t2, createdAt: t2),
+        ],
+        incoming: const [],
+        sourceSnippet: '',
+      );
+
+      expect(result.deleteIds, [10]);
+      expect(result.upserts, isEmpty);
+    });
+
+    test('maxFacts <= 0 menghapus semua fakta tersimpan dan tidak menyisipkan baru', () {
+      final result = mergeFacts(
+        existing: [MemoryFact(id: 1, key: 'a', value: 'b')],
+        incoming: [MemoryFact(key: 'c', value: 'd')],
+        sourceSnippet: '',
+        maxFacts: 0,
+      );
+
+      expect(result.upserts, isEmpty);
+      expect(result.deleteIds, [1]);
+    });
   });
 }

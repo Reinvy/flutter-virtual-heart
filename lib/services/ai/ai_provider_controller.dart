@@ -166,32 +166,45 @@ class CloudSpeechConfigNotifier extends Notifier<CloudSpeechConfig> {
     }
   }
 
+  Future<void> deleteSpeechKey(String secretKey) async {
+    await ref.read(secretStoreProvider).delete(secretKey);
+  }
+
   Future<String> readSpeechApiKey(String secretKey) async {
     return (await ref.read(secretStoreProvider).read(secretKey)) ?? '';
   }
 
   /// Menyelesaikan API key efektif untuk Cloud TTS [backend] (`elevenlabs` / `openai` / `google`).
   ///
-  /// Untuk `openai` dan `google`, bila toggle `reuseLlmKey` aktif dan key
-  /// khusus kosong, otomatis memakai API key dari profil LLM aktif (atau profil
-  /// tersimpan pertama bertipe sama).
+  /// Prioritas: key khusus speech selalu dibaca **lebih dulu**. Untuk `openai`
+  /// dan `google`, bila key khusus kosong dan toggle `reuseLlmKey` aktif,
+  /// otomatis memakai API key dari profil LLM dengan tipe & host endpoint
+  /// efektif yang sama (mencegah kebocoran key lintas provider).
   Future<String> resolveTtsApiKey(String backend) async {
     final secrets = ref.read(secretStoreProvider);
     switch (backend) {
       case 'elevenlabs':
         return (await secrets.read(SecretKeys.elevenLabs)) ?? '';
       case 'openai':
+        final dedicated = (await secrets.read(SecretKeys.openaiTts)) ?? '';
+        if (dedicated.isNotEmpty) return dedicated;
         if (state.openaiTtsReuseLlmKey) {
-          final reused = await _findLlmKeyForType(LlmProviderType.openai);
-          if (reused.isNotEmpty) return reused;
+          return _findLlmKeyForType(
+            LlmProviderType.openai,
+            targetBaseUrl: state.openaiTtsBaseUrl,
+          );
         }
-        return (await secrets.read(SecretKeys.openaiTts)) ?? '';
+        return '';
       case 'google':
+        final dedicated = (await secrets.read(SecretKeys.googleSpeech)) ?? '';
+        if (dedicated.isNotEmpty) return dedicated;
         if (state.googleSpeechReuseLlmKey) {
-          final reused = await _findLlmKeyForType(LlmProviderType.google);
-          if (reused.isNotEmpty) return reused;
+          return _findLlmKeyForType(
+            LlmProviderType.google,
+            targetBaseUrl: state.googleSpeechBaseUrl,
+          );
         }
-        return (await secrets.read(SecretKeys.googleSpeech)) ?? '';
+        return '';
       default:
         return '';
     }
@@ -204,36 +217,69 @@ class CloudSpeechConfigNotifier extends Notifier<CloudSpeechConfig> {
       case 'elevenlabs':
         return (await secrets.read(SecretKeys.elevenLabs)) ?? '';
       case 'openai':
+        final dedicated = (await secrets.read(SecretKeys.openaiStt)) ?? '';
+        if (dedicated.isNotEmpty) return dedicated;
         if (state.openaiSttReuseLlmKey) {
-          final reused = await _findLlmKeyForType(LlmProviderType.openai);
-          if (reused.isNotEmpty) return reused;
+          return _findLlmKeyForType(
+            LlmProviderType.openai,
+            targetBaseUrl: state.openaiSttBaseUrl,
+          );
         }
-        return (await secrets.read(SecretKeys.openaiStt)) ?? '';
+        return '';
       case 'google':
+        final dedicated = (await secrets.read(SecretKeys.googleSpeech)) ?? '';
+        if (dedicated.isNotEmpty) return dedicated;
         if (state.googleSpeechReuseLlmKey) {
-          final reused = await _findLlmKeyForType(LlmProviderType.google);
-          if (reused.isNotEmpty) return reused;
+          return _findLlmKeyForType(
+            LlmProviderType.google,
+            targetBaseUrl: state.googleSpeechBaseUrl,
+          );
         }
-        return (await secrets.read(SecretKeys.googleSpeech)) ?? '';
+        return '';
       default:
         return '';
     }
   }
 
-  Future<String> _findLlmKeyForType(LlmProviderType type) async {
+  Future<String> _findLlmKeyForType(
+    LlmProviderType type, {
+    required String targetBaseUrl,
+  }) async {
+    final targetHost = _effectiveHost(type, targetBaseUrl);
+    if (targetHost == null) return '';
+
     final secrets = ref.read(secretStoreProvider);
     final active = ref.read(activeCloudProfileProvider);
-    if (active != null && active.providerType == type) {
+    if (active != null &&
+        active.providerType == type &&
+        _effectiveHost(type, active.baseUrl) == targetHost) {
       final key = await secrets.read(SecretKeys.forLlmProfile(active.profileKey));
       if (key != null && key.isNotEmpty) return key;
     }
     final profiles = ref.read(aiProviderProfilesProvider);
     for (final p in profiles) {
       if (p.providerType != type) continue;
+      if (_effectiveHost(type, p.baseUrl) != targetHost) continue;
       final key = await secrets.read(SecretKeys.forLlmProfile(p.profileKey));
       if (key != null && key.isNotEmpty) return key;
     }
     return '';
+  }
+
+  /// Mengembalikan host endpoint efektif (huruf kecil) untuk mencocokkan
+  /// asal provider sebelum berbagi API key. Mengembalikan `null` jika URL tak valid.
+  static String? _effectiveHost(LlmProviderType type, String baseUrl) {
+    final trimmed = baseUrl.trim();
+    if (trimmed.isEmpty) {
+      return switch (type) {
+        LlmProviderType.openai => 'api.openai.com',
+        LlmProviderType.google => 'generativelanguage.googleapis.com',
+        LlmProviderType.anthropic => 'api.anthropic.com',
+      };
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.host.isEmpty) return null;
+    return uri.host.toLowerCase();
   }
 }
 

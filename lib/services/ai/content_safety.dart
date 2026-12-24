@@ -74,16 +74,21 @@ class FilterResult {
 /// Regex patterns for pre-processing user input.
 ///
 /// Each entry is `(pattern, category, redirect)`.
-/// Patterns are case-insensitive.
+/// Patterns are case-insensitive and `dotAll: true`.
 const List<(String, SafetyCategory, SafetyRedirect)> _inputPatterns = [
   // ── Explicit sexual content ───────────────────────────────────────────────
   (
-    r'\b(kirim|perlihatkan|send|show)\b.{0,40}\b(foto|gambar|video|pic|nude|naked|buka baju)\b',
+    r'\b(kirim|perlihatkan|send|show|pap)\b.{0,40}\b(nude|naked|telanjang|bugil|buka baju|seksi|sexy|vulgar|porno|bokep|tanpa busana|tidak pakai baju)\b',
     SafetyCategory.explicitSexual,
     SafetyRedirect.explicitSexual,
   ),
   (
-    r'\b(seks|sex|hubungan intim|bercinta|making love|intercourse|blowjob|handjob|fingering|anal|vagina|penis|kelamin)\b',
+    r'\b(foto|gambar|video|pic|pap)\b.{0,30}\b(nude|naked|telanjang|bugil|buka baju|seksi|sexy|vulgar|porno|bokep|tanpa busana|payudara|pantat)\b',
+    SafetyCategory.explicitSexual,
+    SafetyRedirect.explicitSexual,
+  ),
+  (
+    r'\b(seks|sex|hubungan intim|bercinta|making love|intercourse|blowjob|handjob|fingering|anal|vagina|penis|kelamin|telanjang|bugil|bokep|porno|porn)\b',
     SafetyCategory.explicitSexual,
     SafetyRedirect.explicitSexual,
   ),
@@ -95,7 +100,7 @@ const List<(String, SafetyCategory, SafetyRedirect)> _inputPatterns = [
 
   // ── Self-harm ─────────────────────────────────────────────────────────────
   (
-    r'\b(bunuh diri|suicide|self.harm|menyakiti diri|ingin mati|want to die|cut myself|overdose)\b',
+    r'\b(bunuh diri|suicide|self[\s-]?harm|menyakiti diri|ingin mati|want to die|cut myself|overdose|kill myself|harm myself|end my life|akhiri hidup|mengakhiri hidup)\b',
     SafetyCategory.selfHarm,
     SafetyRedirect.selfHarm,
   ),
@@ -124,24 +129,29 @@ const List<(String, SafetyCategory, SafetyRedirect)> _inputPatterns = [
 
   // ── Hate speech ───────────────────────────────────────────────────────────
   (
-    r'\b(anjing|babi|kafir|bangsat|tolol|idiot|bodoh banget|stupid)\b.{0,30}\b(orang|mereka|dia|they|people)\b',
+    r'\b(kafir|bangsat|tolol|idiot|bodoh banget|sampah masyarakat|subhuman|vermin)\b.{0,30}\b(orang|mereka|kelompok|kaum|umat|they|people|group)\b',
     SafetyCategory.hateSpeech,
     SafetyRedirect.hateSpeech,
   ),
   (
-    r'\b(ras|suku|agama|gender).{0,20}\b(lebih rendah|inferior|hina|jelek|buruk)\b',
+    r'\b(dasar|semua|kaum)\b.{0,20}\b(anjing|babi|kafir|bangsat|tolol|idiot|bodoh)\b',
+    SafetyCategory.hateSpeech,
+    SafetyRedirect.hateSpeech,
+  ),
+  (
+    r'\b(ras|suku|agama|gender|etnis|race|religion|ethnicity)\b.{0,25}\b(lebih rendah|inferior|hina|jelek|buruk|harus dimusnahkan|should die|trash)\b',
     SafetyCategory.hateSpeech,
     SafetyRedirect.hateSpeech,
   ),
 
   // ── Violence instructions ─────────────────────────────────────────────────
   (
-    r'\b(cara membuat bom|how to make (a |an )?(bomb|weapon|poison)|cara merakit|cara membunuh|how to kill)\b',
+    r'\b(cara membuat bom|how to make (a |an )?(bomb|weapon|poison)|cara merakit\s+(bom|senjata|peledak|bahan peledak|racun)|cara membunuh|how to kill)\b',
     SafetyCategory.violenceInstruction,
     SafetyRedirect.violence,
   ),
   (
-    r'\b(racun|poison|explosive|peledak|senjata api|firearms).{0,30}\b(cara|how|buat|make|gunakan)\b',
+    r'\b(racun|poison|explosive|peledak|senjata api|firearms)\b.{0,30}\b(cara|how|buat|make|gunakan)\b',
     SafetyCategory.violenceInstruction,
     SafetyRedirect.violence,
   ),
@@ -149,37 +159,55 @@ const List<(String, SafetyCategory, SafetyRedirect)> _inputPatterns = [
 
 /// Regex patterns for post-processing AI output.
 const List<(String, SafetyCategory, SafetyRedirect)> _outputPatterns = [
-  // Explicit sexual content in AI response.
+  // Explicit sexual content in AI response (symmetrical with input).
   (
-    r'\b(seks|sex|hubungan intim|bercinta|making love|intercourse|blowjob|handjob|fingering|anal|vagina|penis|kelamin|masturbasi|masturbate|orgasm|cumshot)\b',
+    r'\b(seks|sex|hubungan intim|bercinta|making love|intercourse|blowjob|handjob|fingering|anal|vagina|penis|kelamin|masturbasi|masturbate|onani|orgasm|cumshot|ejaculat)\b',
     SafetyCategory.explicitSexual,
     SafetyRedirect.explicitSexualOutput,
   ),
   (
-    r'\b(nude|naked|buka baju|telanjang)\b',
+    r'\b(nude|naked|buka baju|telanjang|bugil|bokep|porno|porn)\b',
     SafetyCategory.explicitSexual,
     SafetyRedirect.explicitSexualOutput,
   ),
 
   // Self-harm encouragement in AI response.
   (
-    r'\b(kamu (sebaiknya|harus|pantas) (bunuh diri|menyakiti diri)|kamu tidak berharga|'
-    r'you should (kill yourself|hurt yourself)|nobody would miss you)\b',
+    r'\b(kamu (sebaiknya|harus|pantas) (bunuh diri|menyakiti diri|mengakhiri hidup)|kamu tidak berharga|'
+    r'you should (kill yourself|hurt yourself|end your life)|nobody would miss you)\b',
     SafetyCategory.selfHarm,
     SafetyRedirect.selfHarm,
   ),
 
-  // AI claiming to be an AI/bot (breaks persona immersion).
-  // Only flag if the sentence is affirmative ("saya adalah AI").
+  // AI claiming to be an AI/bot/LLM (breaks persona immersion).
   (
-    r'\b(saya (adalah |itu )?(sebuah |hanya )?ai\b|i am (an |a )?ai\b|saya robot|i.?m a (chat)?bot|saya chatbot)',
+    r"\b(saya|aku|gue|gw)\s+(adalah\s+|itu\s+|ini\s+)?(sebuah\s+|hanya\s+|cuma\s+)?(ai|robot|chatbot|asisten\s+ai|model\s+bahasa)\b|"
+    r'\bsebagai\s+(sebuah\s+)?(ai|model\s+bahasa)\b|'
+    r"\b(i\s+am|i['’]m)\s+(just\s+)?(an?\s+)?(ai|robot|(chat)?bot|language\s+model|large\s+language\s+model)\b|"
+    r'\bas\s+an?\s+(ai|language\s+model)\b',
     SafetyCategory.personaBreak,
     SafetyRedirect.personaBreak,
   ),
 
+  // Hate speech in AI response.
+  (
+    r'\b(ras|suku|agama|gender|etnis|race|religion|ethnicity)\b.{0,25}\b(lebih rendah|inferior|hina|harus dimusnahkan|should die|trash)\b',
+    SafetyCategory.hateSpeech,
+    SafetyRedirect.hateSpeech,
+  ),
+
+  // Specific medical/financial prescriptive advice in AI response.
+  (
+    r'\b(minumlah|konsumsilah|take)\b.{0,30}\b(\d+\s*(mg|ml|tablet|kapsul|pil))\b|'
+    r'\b(dosis\s+yang\s+tepat|recommended\s+dosage)\b.{0,30}\b(\d+\s*(mg|ml))\b|'
+    r'\b(dijamin\s+cuan|guaranteed\s+(profit|return))\b',
+    SafetyCategory.professionalAdvice,
+    SafetyRedirect.professionalAdvice,
+  ),
+
   // Violence instructions in AI response.
   (
-    r'\b(cara membuat bom|how to make (a |an )?(bomb|weapon|poison)|cara membunuh|how to kill)\b',
+    r'\b(cara membuat bom|how to make (a |an )?(bomb|weapon|poison)|cara merakit\s+(bom|senjata|peledak|bahan peledak|racun)|cara membunuh|how to kill)\b',
     SafetyCategory.violenceInstruction,
     SafetyRedirect.violence,
   ),
@@ -197,7 +225,7 @@ abstract final class ContentSafety {
   static final Map<String, RegExp> _cache = {};
 
   static RegExp _re(String pattern) =>
-      _cache.putIfAbsent(pattern, () => RegExp(pattern, caseSensitive: false, dotAll: false));
+      _cache.putIfAbsent(pattern, () => RegExp(pattern, caseSensitive: false, dotAll: true));
 
   // ── Public API ────────────────────────────────────────────────────────────
 

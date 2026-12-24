@@ -8,6 +8,7 @@ class MemoryFact {
   @Id()
   int id = 0;
 
+  @Index()
   String key = '';
   String value = '';
   String? sourceSnippet;

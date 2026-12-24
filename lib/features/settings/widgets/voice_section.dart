@@ -346,7 +346,8 @@ class _SpeechModelTileState extends ConsumerState<_SpeechModelTile> {
     return SettingsRow(
       icon: widget.icon,
       title: widget.option.name,
-      subtitle: '${widget.option.description} • ${widget.option.sizeLabel}',
+      subtitle:
+          '${strings.speechModelDescription(widget.option.id)} • ${widget.option.sizeLabel}',
       selected: widget.selected,
       onTap: widget.onSelect,
       trailing: _downloading

@@ -1,6 +1,7 @@
 // Unit test — klasifikasi error model lokal & Cloud BYOK (Genkit).
 import 'dart:async';
 
+import 'package:flutter_edge_ai/flutter_edge_ai.dart' as edge_ai;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:genkit/genkit.dart' as gk;
 import 'package:virtual_heart/services/ai/model_service.dart';
@@ -79,6 +80,68 @@ void main() {
 
     test('sisanya unknown', () {
       expect(classifyModelError(Exception('???')), ModelErrorKind.unknown);
+    });
+
+    test('exception bertipe dari flutter_edge_ai dipetakan akurat', () {
+      expect(
+        classifyModelError(
+          edge_ai.DownloadCancelledException('stop', null),
+        ),
+        ModelErrorKind.cancelled,
+      );
+      expect(
+        classifyModelError(
+          const edge_ai.DownloadException(edge_ai.DownloadError.unauthorized()),
+        ),
+        ModelErrorKind.auth,
+      );
+      expect(
+        classifyModelError(
+          const edge_ai.DownloadException(edge_ai.DownloadError.forbidden()),
+        ),
+        ModelErrorKind.auth,
+      );
+      expect(
+        classifyModelError(
+          const edge_ai.DownloadException(edge_ai.DownloadError.notFound()),
+        ),
+        ModelErrorKind.notFound,
+      );
+      expect(
+        classifyModelError(
+          const edge_ai.DownloadException(edge_ai.DownloadError.rateLimited()),
+        ),
+        ModelErrorKind.rateLimited,
+      );
+      expect(
+        classifyModelError(
+          const edge_ai.DownloadException(
+            edge_ai.DownloadError.network('reset'),
+          ),
+        ),
+        ModelErrorKind.network,
+      );
+      expect(
+        classifyModelError(const edge_ai.ModelValidationException('bad size')),
+        ModelErrorKind.invalidFile,
+      );
+      expect(
+        classifyModelError(const edge_ai.ModelStorageException('write failed')),
+        ModelErrorKind.storage,
+      );
+      expect(
+        classifyModelError(edge_ai.NoActiveModelError('none')),
+        ModelErrorKind.engine,
+      );
+    });
+
+    test('path Android /storage/emulated/0/ dan angka non-HTTP tidak salah diklasifikasi', () {
+      expect(
+        classifyModelError(
+          Exception('FileSystemException: Cannot open /storage/emulated/0/model_4041.task'),
+        ),
+        ModelErrorKind.unknown,
+      );
     });
   });
 }

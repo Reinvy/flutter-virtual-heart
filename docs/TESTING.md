@@ -38,18 +38,22 @@ diam-diam.
 | `test/core/design_contrast_test.dart` | kontras teks ≥ 4.5:1 & kontrol non-teks WCAG 1.4.11 ≥ 3.0:1 (`outline`, `Switch`, `moodColor`, `SnackBar`) di seluruh 8 palet |
 | `test/core/double_back_exit_scope_test.dart` | `DoubleBackExitScope`: tekan back 2x untuk keluar, kadaluarsa jendela, intersep, `canPop` |
 | `test/core/entity_enum_clamp_test.dart` | clamping index enum rusak pada semua entity ObjectBox (termasuk `AiProviderProfile`, `CloudSpeechConfig`, `AppSettings.aiMode`) + `normalized()` & `hasSameValues` |
-| `test/core/memory_fact_merger_test.dart` | `mergeFacts`: key case-insensitive, refresh `lastReferencedAt`, duplikat batch, batas panjang, eviksi disjoint |
-| `test/core/model_catalog_test.dart` | katalog LLM, `modelOptionByFileName`, pemetaan tipe engine, katalog speech |
-| `test/core/model_error_test.dart` | `classifyModelError` (404/401/429/timeout/invalidConfig/cancel/storage/engine/network + `GenkitException`) |
+| `test/core/memory_extractor_test.dart` | `MemoryExtractor`: `NONE`, parser toleran (bullet/nomor/bold/`FAKTA:`/alias kategori ID), tolak placeholder, tanpa contoh parrotable |
+| `test/core/memory_fact_merger_test.dart` | `mergeFacts`: non-mutating clone, pembersihan duplikat lama, key case-insensitive, refresh `lastReferencedAt`, duplikat batch, `maxFacts <= 0`, eviksi disjoint |
+| `test/core/model_catalog_test.dart` | katalog LLM (`tryModelOptionByFileName`, `contextWindow`, `minRamGb`, `isReasoning`), pemetaan tipe engine, katalog speech |
+| `test/core/model_error_test.dart` | `classifyModelError` (exception bertipe `flutter_edge_ai` & `GenkitException`, regex batas kata HTTP, bebas false positive `/storage/emulated/0/`) |
 | `test/core/model_service_lock_test.dart` | `AsyncFifoLock` serialisasi FIFO dan pelepasan kunci saat error |
+| `test/core/mood_service_test.dart` | `MoodService`: sentimen ID/EN, negasi, tawa berulang, `longing`, bobot user 1.5×, peluruhan waktu, `clock` injeksi, clamp `NaN` |
 | `test/core/notification_time_test.dart` | `nextInstanceOf` (hari ini/besok/akhir bulan, `Asia/Jakarta`) |
 | `test/core/objectbox_settings_test.dart` | persistensi **semua** field `AppSettings` (termasuk `aiMode`, `activeCloudProfileId`, Cloud speech backends) + `normalized()` |
 | `test/core/prompt_builder_test.dart` | batas karakter prompt Lokal & `PromptLimits.forCloud`, `buildCloudMessages` turn alternation, 12–100 fakta, sanitasi, pesan blokir, `selectMemoryFacts` |
 | `test/core/router_guard_test.dart` | matriks `resolveRedirect` (gate, `/privacy`, `/model-download`, `/hub`) |
 | `test/core/wav_pcm_test.dart` | parser WAV: chunk `LIST`/`JUNK`, padding ganjil, tanpa `data` |
+| `test/services/ai_provider_key_isolation_test.dart` | isolasi API key BYOK: prioritas key khusus speech, pencocokan host endpoint LLM reuse (mencegah kebocoran DeepSeek/OpenRouter/xAI ke OpenAI/Groq) |
 | `test/services/provider_config_builder_test.dart` | normalisasi URL Anthropic/Google, sanitizer opsi Anthropic/Gemini/OpenAI, speech options |
-| `test/services/elevenlabs_plugin_test.dart` | `ElevenLabsGenkitPlugin` TTS/STT via Genkit + `MockClient`, `fetchVoices`, `wrapPcmAsWav`, pemetaan HTTP 401/429 |
-| `test/services/genkit_cloud_client_test.dart` | `GenkitCloudClient` streaming SSE & unary (OpenAI/Anthropic/Google), `stripStreamOptions`, `testConnection`, `fetchAvailableModels`, Cloud TTS/STT |
+| `test/services/elevenlabs_plugin_test.dart` | `ElevenLabsGenkitPlugin` TTS/STT via Genkit + `MockClient`, `fetchVoices` (+ cancel/timeout), `wrapPcmAsWav`, pemetaan HTTP 401/429 |
+| `test/services/genkit_cloud_client_test.dart` | `GenkitCloudClient` streaming SSE & unary, `CompatHttpClient` mid-stream cancel, header case-insensitive `fetchAvailableModels`, Cloud TTS/STT |
+| `test/services/settings_service_test.dart` | `AppSettingsNotifier`: transaksi atomik `deleteAllConversations`/`resetPersonaData`, `resetAllData` (`knownKeys` BYOK + pertahankan model lokal) |
 | `test/features/chat/chat_bubble_test.dart` | kapsul user solid, editorial thread AI, timestamp, speaker, gambar disanitasi |
 | `test/features/chat/chat_flow_test.dart` | `InputBar` `isVoice`, `retryLastResponse`, `summaryMessageCount`, `cancelGeneration`, mode Cloud BYOK multi-turn & `enableBackgroundTasks=false` & HTTP 401 |
 | `test/features/chat/input_bar_test.dart` | hint, kirim, batas 2000 & `maxLength` dinamis Cloud, counter, tombol stop, indikator `isTranscribing` |

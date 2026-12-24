@@ -195,7 +195,8 @@ final _entities = <obx_int.ModelEntity>[
         id: const obx_int.IdUid(2, 1859302000144843362),
         name: 'key',
         type: 9,
-        flags: 0,
+        flags: 2048,
+        indexId: const obx_int.IdUid(1, 8494571868732233980),
       ),
       obx_int.ModelProperty(
         id: const obx_int.IdUid(3, 7242056929911849249),
@@ -265,7 +266,8 @@ final _entities = <obx_int.ModelEntity>[
         id: const obx_int.IdUid(5, 5486096339294011554),
         name: 'timestamp',
         type: 10,
-        flags: 0,
+        flags: 8,
+        indexId: const obx_int.IdUid(2, 7691560016273259178),
       ),
       obx_int.ModelProperty(
         id: const obx_int.IdUid(6, 3781894061313651537),
@@ -825,7 +827,7 @@ obx_int.ModelDefinition getObjectBoxModel() {
     generatorVersion: obx_int.GeneratorVersion.v2025_12_16,
     entities: _entities,
     lastEntityId: const obx_int.IdUid(7, 7638008323712811899),
-    lastIndexId: const obx_int.IdUid(0, 0),
+    lastIndexId: const obx_int.IdUid(2, 7691560016273259178),
     lastRelationId: const obx_int.IdUid(0, 0),
     lastSequenceId: const obx_int.IdUid(0, 0),
     retiredEntityUids: const [],

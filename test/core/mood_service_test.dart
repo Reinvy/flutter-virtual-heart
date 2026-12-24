@@ -148,5 +148,54 @@ void main() {
       final after = service.getCurrentMood();
       expect(after.lastInteractionAt.difference(DateTime.now()).inSeconds.abs(), lessThan(60));
     });
+
+    test('negasi ID & EN mencegah skor positif/negatif terbalik', () {
+      // Mulai dari playful agar kelihatan jika "tidak senang" salah memicu happy.
+      service.updateMoodFromConversation('wkwkwkwk kocak banget', '');
+      expect(service.getCurrentMood().current, MoodType.playful);
+
+      final afterNegatedHappy = service.updateMoodFromConversation(
+        'Aku tidak senang hari ini, not happy at all',
+        '',
+      );
+      expect(afterNegatedHappy.current, MoodType.playful);
+
+      final afterNegatedSad = service.updateMoodFromConversation(
+        'Aku gak sedih kok, not sad anymore',
+        '',
+      );
+      expect(afterNegatedSad.current, isNot(MoodType.sad));
+    });
+
+    test('tidak ada false positive pada main, jail, dan down biasa', () {
+      final m = service.updateMoodFromConversation(
+        'I went down the main street near the old jail building',
+        '',
+      );
+      expect(m.current, MoodType.happy);
+      expect(m.intensity, 0.7);
+    });
+
+    test('tawa berulang (wkwkwk/hahaha) memicu playful dan kangen/rindu memicu longing', () {
+      final playful = service.updateMoodFromConversation('wkwkwkwk hahahaha', '');
+      expect(playful.current, MoodType.playful);
+
+      final longing = service.updateMoodFromConversation('aku kangen banget sama kamu, rindu', '');
+      expect(longing.current, MoodType.longing);
+    });
+
+    test('clock dapat diinjeksi dan intensitas NaN dipulihkan aman', () {
+      var now = DateTime(2026, 6, 1, 10, 0);
+      final clocked = MoodService(store, clock: () => now);
+      final mood = clocked.getCurrentMood();
+      mood.intensity = double.nan;
+      store.moodStateBox.put(mood);
+
+      now = now.add(const Duration(hours: 13));
+      final updated = clocked.updateMoodFromIdleTime();
+      expect(updated.current, MoodType.longing);
+      expect(updated.intensity.isFinite, isTrue);
+      expect(updated.intensity, 0.90);
+    });
   });
 }

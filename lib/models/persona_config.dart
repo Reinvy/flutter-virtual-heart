@@ -43,6 +43,6 @@ class PersonaConfig {
   }) : createdAt = createdAt ?? DateTime.now() {
     genderIndex = gender.index;
     personalityPresetIndex = personalityPreset.index;
-    this.hobbies = hobbies ?? [];
+    this.hobbies = List<String>.of(hobbies ?? const []);
   }
 }

@@ -273,7 +273,9 @@ class GenkitCloudClient {
     required String apiKey,
     String? baseUrl,
     Map<String, String> headers = const {},
+    gk.CancellationToken? cancelToken,
   }) async {
+    cancelToken?.throwIfCancelled();
     final cleanKey = apiKey.trim();
     final cleanBase = normalizeBaseUrl(baseUrl ?? '');
     if (cleanBase != null && !isValidBaseUrl(cleanBase)) {
@@ -291,13 +293,38 @@ class GenkitCloudClient {
       );
     }
 
-    final client = _createRawHttpClient();
+    final rawClient = _createRawHttpClient();
+    final client = cancelToken != null
+        ? CompatHttpClient(rawClient, cancelToken: cancelToken)
+        : rawClient;
     try {
       final Uri uri;
-      final reqHeaders = <String, String>{
-        'Accept': 'application/json',
-        ...headers,
-      };
+      final reqHeaders = <String, String>{};
+
+      void putCaseInsensitive(
+        String key,
+        String value, {
+        bool overwrite = true,
+      }) {
+        final lower = key.toLowerCase();
+        String? existingKey;
+        for (final k in reqHeaders.keys) {
+          if (k.toLowerCase() == lower) {
+            existingKey = k;
+            break;
+          }
+        }
+        if (existingKey != null) {
+          if (!overwrite) return;
+          reqHeaders.remove(existingKey);
+        }
+        reqHeaders[key] = value;
+      }
+
+      for (final entry in headers.entries) {
+        putCaseInsensitive(entry.key, entry.value);
+      }
+      putCaseInsensitive('Accept', 'application/json', overwrite: false);
 
       switch (providerType) {
         case LlmProviderType.google:
@@ -305,19 +332,23 @@ class GenkitCloudClient {
               normalizeGoogleBaseUrl(baseUrl ?? '') ??
               'https://generativelanguage.googleapis.com';
           uri = Uri.parse('$root/v1beta/models');
-          reqHeaders['x-goog-api-key'] = cleanKey;
+          putCaseInsensitive('x-goog-api-key', cleanKey);
         case LlmProviderType.anthropic:
           final root =
               normalizeAnthropicBaseUrl(baseUrl ?? '') ??
               'https://api.anthropic.com';
           uri = Uri.parse('$root/v1/models');
-          reqHeaders['x-api-key'] = cleanKey;
-          reqHeaders.putIfAbsent('anthropic-version', () => '2023-06-01');
+          putCaseInsensitive('x-api-key', cleanKey);
+          putCaseInsensitive(
+            'anthropic-version',
+            '2023-06-01',
+            overwrite: false,
+          );
         case LlmProviderType.openai:
           final root = cleanBase ?? 'https://api.openai.com/v1';
           uri = Uri.parse('$root/models');
           if (cleanKey.isNotEmpty) {
-            reqHeaders['Authorization'] = 'Bearer $cleanKey';
+            putCaseInsensitive('Authorization', 'Bearer $cleanKey');
           }
       }
 
@@ -697,6 +728,8 @@ class GenkitCloudClient {
   Future<List<ElevenLabsVoice>> fetchElevenLabsVoices({
     required String apiKey,
     String? baseUrl,
+    Duration timeout = const Duration(seconds: 20),
+    gk.CancellationToken? cancelToken,
   }) async {
     final client = _createRawHttpClient();
     try {
@@ -704,6 +737,8 @@ class GenkitCloudClient {
         apiKey: apiKey,
         baseUrl: baseUrl,
         httpClient: client,
+        timeout: timeout,
+        cancelToken: cancelToken,
       );
     } finally {
       client.close();

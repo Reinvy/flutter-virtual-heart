@@ -20,9 +20,10 @@ class MemoryMergeResult {
   const MemoryMergeResult({required this.upserts, required this.deleteIds});
 }
 
-/// Menggabungkan [incoming] ke [existing].
+/// Menggabungkan [incoming] ke [existing] secara murni (tanpa memutasi objek di [existing]).
 ///
-/// - Key dinormalisasi (huruf kecil) untuk pencocokan, nilai lama ditimpa.
+/// - Key dinormalisasi (huruf kecil) untuk pencocokan; nilai lama ditimpa pada salinan baru.
+/// - Duplikat key yang sudah ada di [existing] dibersihkan (baris terlama masuk `deleteIds`).
 /// - Duplikat di dalam [incoming] menghasilkan satu `upsert` saja.
 /// - Setelah upsert, fakta tertua (paling lama tidak dirujuk) dihapus agar
 ///   total tidak melebihi [maxFacts].
@@ -33,16 +34,41 @@ MemoryMergeResult mergeFacts({
   int maxFacts = maxMemoryFactsStored,
   DateTime? now,
 }) {
+  if (maxFacts <= 0) {
+    return MemoryMergeResult(
+      upserts: const [],
+      deleteIds: [for (final f in existing) if (f.id != 0) f.id],
+    );
+  }
+
   final stamp = now ?? DateTime.now();
+  final deleteIds = <int>[];
+  final deleteIdSet = <int>{};
+  void markDelete(int id) {
+    if (id != 0 && deleteIdSet.add(id)) {
+      deleteIds.add(id);
+    }
+  }
+
   final byKey = <String, MemoryFact>{};
   for (final fact in existing) {
     final key = _normalize(fact.key);
-    if (key.isEmpty) continue;
-    byKey.putIfAbsent(key, () => fact);
+    if (key.isEmpty) {
+      markDelete(fact.id);
+      continue;
+    }
+    final prev = byKey[key];
+    if (prev == null) {
+      byKey[key] = fact;
+    } else if (_isFresher(fact, prev)) {
+      markDelete(prev.id);
+      byKey[key] = fact;
+    } else {
+      markDelete(fact.id);
+    }
   }
 
-  final upserts = <MemoryFact>[];
-  final touched = <String>{};
+  final upsertsByKey = <String, MemoryFact>{};
   final snippet = _cap(sourceSnippet.trim(), maxMemorySnippetChars);
 
   for (final fact in incoming) {
@@ -53,13 +79,17 @@ MemoryMergeResult mergeFacts({
     final normalized = _normalize(key);
     final match = byKey[normalized];
     if (match != null) {
-      match
-        ..key = key
-        ..value = value
-        ..category = fact.category
-        ..sourceSnippet = snippet
-        ..lastReferencedAt = stamp;
-      if (touched.add(normalized)) upserts.add(match);
+      final cloned = MemoryFact(
+        id: match.id,
+        category: fact.category,
+        key: key,
+        value: value,
+        sourceSnippet: snippet,
+        createdAt: match.createdAt,
+        lastReferencedAt: stamp,
+      );
+      byKey[normalized] = cloned;
+      upsertsByKey[normalized] = cloned;
     } else {
       final created = MemoryFact(
         key: key,
@@ -70,30 +100,39 @@ MemoryMergeResult mergeFacts({
         lastReferencedAt: stamp,
       );
       byKey[normalized] = created;
-      touched.add(normalized);
-      upserts.add(created);
+      upsertsByKey[normalized] = created;
     }
   }
 
-  final deleteIds = <int>[];
-  final all = byKey.values.toList();
+  final all = byKey.entries.toList();
   if (all.length > maxFacts) {
     all.sort((a, b) {
-      final byReference = a.lastReferencedAt.compareTo(b.lastReferencedAt);
+      final byReference = a.value.lastReferencedAt.compareTo(
+        b.value.lastReferencedAt,
+      );
       if (byReference != 0) return byReference;
-      return a.createdAt.compareTo(b.createdAt);
+      return a.value.createdAt.compareTo(b.value.createdAt);
     });
     final excess = all.length - maxFacts;
     for (var i = 0; i < excess; i++) {
-      final fact = all[i];
-      upserts.remove(fact);
-      if (fact.id != 0) {
-        deleteIds.add(fact.id);
-      }
+      final entry = all[i];
+      upsertsByKey.remove(entry.key);
+      markDelete(entry.value.id);
     }
   }
 
-  return MemoryMergeResult(upserts: upserts, deleteIds: deleteIds);
+  return MemoryMergeResult(
+    upserts: upsertsByKey.values.toList(),
+    deleteIds: deleteIds,
+  );
+}
+
+bool _isFresher(MemoryFact candidate, MemoryFact current) {
+  final byRef = candidate.lastReferencedAt.compareTo(current.lastReferencedAt);
+  if (byRef != 0) return byRef > 0;
+  final byCreated = candidate.createdAt.compareTo(current.createdAt);
+  if (byCreated != 0) return byCreated > 0;
+  return candidate.id > current.id;
 }
 
 String _normalize(String value) => value.trim().toLowerCase();

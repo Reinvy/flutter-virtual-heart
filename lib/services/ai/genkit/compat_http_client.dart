@@ -74,11 +74,81 @@ class CompatHttpClient extends http.BaseClient {
           onError: (_) {},
         ),
       );
+      if (closeInnerOnClose) {
+        _inner.close();
+      }
       token.throwIfCancelled();
       throw CancelledException(token: token);
     }
 
-    return response;
+    return http.StreamedResponse(
+      _cancellableStream(response.stream, token),
+      response.statusCode,
+      contentLength: response.contentLength,
+      request: response.request,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  /// Membungkus stream body/SSE respons agar pembatalan [token] langsung
+  /// menghentikan pembacaan stream & menutup socket yang macet.
+  Stream<List<int>> _cancellableStream(
+    Stream<List<int>> source,
+    CancellationToken token,
+  ) {
+    final controller = StreamController<List<int>>();
+    StreamSubscription<List<int>>? sub;
+    var done = false;
+
+    void finish() {
+      if (done) return;
+      done = true;
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    }
+
+    sub = source.listen(
+      (chunk) {
+        if (done || token.isCancelled) return;
+        controller.add(chunk);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (done) return;
+        done = true;
+        if (!controller.isClosed) {
+          controller.addError(error, stackTrace);
+          unawaited(controller.close());
+        }
+      },
+      onDone: finish,
+      cancelOnError: false,
+    );
+
+    unawaited(
+      token.whenCancelled.then((_) {
+        if (done) return;
+        done = true;
+        unawaited(sub?.cancel().catchError((_) {}));
+        if (closeInnerOnClose) {
+          _inner.close();
+        }
+        if (!controller.isClosed) {
+          controller.addError(CancelledException(token: token));
+          unawaited(controller.close());
+        }
+      }),
+    );
+
+    controller.onCancel = () async {
+      done = true;
+      await sub?.cancel();
+    };
+
+    return controller.stream;
   }
 
   static http.Request _withoutStreamOptions(http.Request request) {

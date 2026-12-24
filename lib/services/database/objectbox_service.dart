@@ -63,6 +63,7 @@ class ObjectBoxService implements MoodStore {
       try {
         await dir.rename(backup);
         AppLogger.warn('Corrupt store moved to $backup', null);
+        await _pruneOldCorruptBackups(appDir, keepNewest: 2);
       } catch (renameError) {
         AppLogger.error('Corrupt store backup failed', renameError);
         rethrow;
@@ -85,44 +86,74 @@ class ObjectBoxService implements MoodStore {
   /// Mengembalikan [AppSettings] kanonik (baris id terkecil) atau membuat
   /// default baru, lalu menormalkan nilai yang mungkin rusak.
   ///
-  /// Baris duplikat (bug lama) dihapus agar tidak ada dua sumber kebenaran.
+  /// Baris duplikat (bug lama) dihapus secara atomik dalam transaksi tulis agar
+  /// tidak ada dua sumber kebenaran.
   AppSettings getOrCreateSettings() {
-    final all = appSettingsBox.getAll()..sort((a, b) => a.id.compareTo(b.id));
-    if (all.isEmpty) {
-      final defaults = AppSettings().normalized();
-      appSettingsBox.put(defaults);
-      return defaults;
-    }
-    if (all.length > 1) {
-      appSettingsBox.removeMany(all.skip(1).map((row) => row.id).toList());
-    }
-    final canonical = all.first.normalized();
-    if (all.length > 1 || !canonical.hasSameValues(all.first)) {
-      appSettingsBox.put(canonical);
-    }
-    return canonical;
+    return store.runInTransaction(TxMode.write, () {
+      final all = appSettingsBox.getAll()..sort((a, b) => a.id.compareTo(b.id));
+      if (all.isEmpty) {
+        final defaults = AppSettings().normalized();
+        appSettingsBox.put(defaults);
+        return defaults;
+      }
+      if (all.length > 1) {
+        appSettingsBox.removeMany(all.skip(1).map((row) => row.id).toList());
+      }
+      final canonical = all.first.normalized();
+      if (all.length > 1 || !canonical.hasSameValues(all.first)) {
+        appSettingsBox.put(canonical);
+      }
+      return canonical;
+    });
   }
 
   /// Mengembalikan [CloudSpeechConfig] kanonik (baris id terkecil) atau
   /// membuat default baru, lalu menormalkan nilai yang mungkin rusak.
   CloudSpeechConfig getOrCreateCloudSpeechConfig() {
-    final all = cloudSpeechConfigBox.getAll()
-      ..sort((a, b) => a.id.compareTo(b.id));
-    if (all.isEmpty) {
-      final defaults = CloudSpeechConfig().normalized();
-      cloudSpeechConfigBox.put(defaults);
-      return defaults;
+    return store.runInTransaction(TxMode.write, () {
+      final all = cloudSpeechConfigBox.getAll()
+        ..sort((a, b) => a.id.compareTo(b.id));
+      if (all.isEmpty) {
+        final defaults = CloudSpeechConfig().normalized();
+        cloudSpeechConfigBox.put(defaults);
+        return defaults;
+      }
+      if (all.length > 1) {
+        cloudSpeechConfigBox.removeMany(
+          all.skip(1).map((row) => row.id).toList(),
+        );
+      }
+      final canonical = all.first.normalized();
+      if (all.length > 1 || !canonical.hasSameValues(all.first)) {
+        cloudSpeechConfigBox.put(canonical);
+      }
+      return canonical;
+    });
+  }
+
+  static Future<void> _pruneOldCorruptBackups(
+    Directory appDir, {
+    required int keepNewest,
+  }) async {
+    try {
+      final backups = <Directory>[];
+      await for (final entity in appDir.list()) {
+        if (entity is! Directory) continue;
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name != null && name.startsWith('virtualheartdb.corrupt-')) {
+          backups.add(entity);
+        }
+      }
+      if (backups.length <= keepNewest) return;
+      backups.sort((a, b) => b.path.compareTo(a.path));
+      for (final stale in backups.skip(keepNewest)) {
+        await stale.delete(recursive: true);
+      }
+    } catch (e) {
+      AppLogger.debug('Corrupt DB backup pruning skipped', e);
     }
-    if (all.length > 1) {
-      cloudSpeechConfigBox.removeMany(
-        all.skip(1).map((row) => row.id).toList(),
-      );
-    }
-    final canonical = all.first.normalized();
-    if (all.length > 1 || !canonical.hasSameValues(all.first)) {
-      cloudSpeechConfigBox.put(canonical);
-    }
-    return canonical;
   }
 
   void close() {

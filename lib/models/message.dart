@@ -18,6 +18,7 @@ class Message {
   /// **tidak pernah** dimasukkan ke prompt, ringkasan, atau ekstraksi memori.
   bool isBlocked = false;
 
+  @Index()
   @Property(type: PropertyType.date)
   DateTime timestamp = DateTime.now();
 

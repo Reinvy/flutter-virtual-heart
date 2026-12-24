@@ -73,6 +73,31 @@ ModelErrorKind classifyModelError(Object error) {
   if (error is ContextLimitReachedException) return ModelErrorKind.engine;
   if (error is TimeoutException) return ModelErrorKind.timeout;
   if (error is gk.CancelledException) return ModelErrorKind.cancelled;
+  if (error is edge_ai.DownloadCancelledException) {
+    return ModelErrorKind.cancelled;
+  }
+  if (error is edge_ai.DownloadException) {
+    return switch (error.error) {
+      edge_ai.UnauthorizedError() ||
+      edge_ai.ForbiddenError() => ModelErrorKind.auth,
+      edge_ai.NotFoundError() => ModelErrorKind.notFound,
+      edge_ai.RateLimitedError() => ModelErrorKind.rateLimited,
+      edge_ai.CanceledError() => ModelErrorKind.cancelled,
+      edge_ai.NetworkError() ||
+      edge_ai.ServerError() => ModelErrorKind.network,
+      edge_ai.UnknownError(:final message) => _classifyByMessage(message),
+    };
+  }
+  if (error is edge_ai.ModelValidationException) {
+    return ModelErrorKind.invalidFile;
+  }
+  if (error is edge_ai.ModelStorageException) {
+    return ModelErrorKind.storage;
+  }
+  if (error is edge_ai.NoActiveModelError ||
+      error is edge_ai.ContextLimitException) {
+    return ModelErrorKind.engine;
+  }
   if (error is gk.GenkitException) {
     final lower = error.message.toLowerCase();
     if (_looksLikeContextLimit(lower)) return ModelErrorKind.engine;
@@ -94,17 +119,20 @@ ModelErrorKind classifyModelError(Object error) {
   return _classifyByMessage(error.toString());
 }
 
+final RegExp _http404Re = RegExp(r'\b404\b');
+final RegExp _httpAuthRe = RegExp(r'\b(401|403)\b');
+final RegExp _http429Re = RegExp(r'\b429\b');
+
 ModelErrorKind _classifyByMessage(String raw) {
   final message = raw.toLowerCase();
   if (message.contains('cancel')) return ModelErrorKind.cancelled;
   if (message.contains('timed out') || message.contains('timeout')) {
     return ModelErrorKind.timeout;
   }
-  if (message.contains('404') || message.contains('not found')) {
+  if (_http404Re.hasMatch(message) || message.contains('not found')) {
     return ModelErrorKind.notFound;
   }
-  if (message.contains('401') ||
-      message.contains('403') ||
+  if (_httpAuthRe.hasMatch(message) ||
       message.contains('unauthorized') ||
       message.contains('forbidden') ||
       message.contains('invalid api key') ||
@@ -112,7 +140,7 @@ ModelErrorKind _classifyByMessage(String raw) {
       message.contains('authentication')) {
     return ModelErrorKind.auth;
   }
-  if (message.contains('429') ||
+  if (_http429Re.hasMatch(message) ||
       message.contains('rate limit') ||
       message.contains('too many') ||
       message.contains('quota')) {
@@ -125,10 +153,15 @@ ModelErrorKind _classifyByMessage(String raw) {
       message.contains('handshake')) {
     return ModelErrorKind.network;
   }
-  if (message.contains('space') ||
-      message.contains('storage') ||
-      message.contains('enospc') ||
-      message.contains('disk')) {
+  if (message.contains('enospc') ||
+      message.contains('no space') ||
+      message.contains('space left') ||
+      message.contains('not enough space') ||
+      message.contains('insufficient storage') ||
+      message.contains('out of storage') ||
+      message.contains('storage full') ||
+      message.contains('low storage') ||
+      message.contains('disk full')) {
     return ModelErrorKind.storage;
   }
   if (message.contains('invalid') ||
@@ -138,6 +171,9 @@ ModelErrorKind _classifyByMessage(String raw) {
   }
   return ModelErrorKind.unknown;
 }
+
+/// Fase pemasangan/aktivasi model lokal.
+enum ModelInstallPhase { idle, downloading, importing, activating }
 
 /// Status model LLM aktif (lokal on-device maupun Cloud BYOK).
 class ModelStatus {
@@ -153,6 +189,9 @@ class ModelStatus {
   /// Sedang mengunduh/memasang model lokal.
   final bool installing;
 
+  /// Fase detail pemasangan model lokal.
+  final ModelInstallPhase phase;
+
   /// Mode eksekusi aktif (`AiMode.local` / `AiMode.cloud`).
   final AiMode mode;
 
@@ -164,6 +203,7 @@ class ModelStatus {
     this.progress = 0,
     this.modelName,
     this.installing = false,
+    this.phase = ModelInstallPhase.idle,
     this.mode = AiMode.local,
     this.providerLabel,
   });
@@ -173,6 +213,7 @@ class ModelStatus {
     double? progress,
     String? modelName,
     bool? installing,
+    ModelInstallPhase? phase,
     AiMode? mode,
     String? providerLabel,
     bool clearProviderLabel = false,
@@ -182,6 +223,7 @@ class ModelStatus {
       progress: progress ?? this.progress,
       modelName: modelName ?? this.modelName,
       installing: installing ?? this.installing,
+      phase: phase ?? this.phase,
       mode: mode ?? this.mode,
       providerLabel: clearProviderLabel
           ? null
@@ -293,11 +335,13 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
       if (installed.length != 1) return const ModelStatus(mode: AiMode.local);
       final fileName = installed.first;
       try {
-        final status = await _activateLocal(fileName);
-        await _persistLocalSelection(
-          fileName: fileName,
-          source: 'file',
-          url: '',
+        final status = await _activateLocal(
+          fileName,
+          beforeReady: () => _persistLocalSelection(
+            fileName: fileName,
+            source: 'file',
+            url: '',
+          ),
         );
         return status;
       } catch (e) {
@@ -342,41 +386,63 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     );
   }
 
-  Future<ModelStatus> _activateLocal(String fileName) async {
+  Future<ModelStatus> _activateLocal(
+    String fileName, {
+    Future<void> Function()? beforeReady,
+    bool resetReadyOnFailure = true,
+  }) async {
     await stopGeneration();
     return _inferenceLock.run(() async {
-      await _engineTransition;
-      if (_disposed || !ref.mounted) return const ModelStatus();
-
-      await _closeLocalModelLocked();
-
-      late final edge_ai.InferenceModel loaded;
-      try {
-        loaded = await edge_ai.FlutterEdgeAi.getActiveModel(
-          preferredBackend: edge_ai.PreferredBackend.cpu,
-          maxTokens: 2048,
-        );
-      } catch (e) {
-        if (ref.mounted) ref.read(modelReadyProvider.notifier).reset();
-        throw ModelException(ModelErrorKind.engine, e);
-      }
-
-      if (_disposed || !ref.mounted) {
-        try {
-          await loaded.close();
-        } catch (e) {
-          AppLogger.debug('Discarded model close ignored', e);
+      late ModelStatus result;
+      await _enqueueTransition(() async {
+        if (_disposed || !ref.mounted) {
+          result = const ModelStatus();
+          return;
         }
-        return const ModelStatus();
-      }
 
-      _model = loaded;
-      ref.read(modelReadyProvider.notifier).setReady();
-      return ModelStatus(
-        ready: true,
-        modelName: fileName,
-        mode: AiMode.local,
-      );
+        final hadLocalModel = _model != null;
+        await _closeLocalModelLocked();
+
+        final contextWindow =
+            tryModelOptionByFileName(fileName)?.contextWindow ?? 2048;
+
+        late final edge_ai.InferenceModel loaded;
+        try {
+          loaded = await edge_ai.FlutterEdgeAi.getActiveModel(
+            preferredBackend: edge_ai.PreferredBackend.cpu,
+            maxTokens: contextWindow,
+          );
+        } catch (e) {
+          if (ref.mounted && (resetReadyOnFailure || hadLocalModel)) {
+            ref.read(modelReadyProvider.notifier).reset();
+          }
+          throw ModelException(ModelErrorKind.engine, e);
+        }
+
+        if (_disposed || !ref.mounted) {
+          try {
+            await loaded.close();
+          } catch (e) {
+            AppLogger.debug('Discarded model close ignored', e);
+          }
+          result = const ModelStatus();
+          return;
+        }
+
+        _model = loaded;
+        await beforeReady?.call();
+        if (_disposed || !ref.mounted) {
+          result = const ModelStatus();
+          return;
+        }
+        ref.read(modelReadyProvider.notifier).setReady();
+        result = ModelStatus(
+          ready: true,
+          modelName: fileName,
+          mode: AiMode.local,
+        );
+      });
+      return result;
     });
   }
 
@@ -410,12 +476,20 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
         .saveProfile(profile, apiKey: apiKey);
     if (!ref.mounted || _disposed) return false;
 
+    if (saved.modelId.trim().isEmpty) {
+      state = AsyncError(
+        const ModelException(ModelErrorKind.invalidConfig),
+        StackTrace.current,
+      );
+      return false;
+    }
+
     final usable = await ref
         .read(aiProviderProfilesProvider.notifier)
         .hasUsableCredentials(saved);
     if (!ref.mounted || _disposed) return false;
 
-    if (!usable || saved.modelId.trim().isEmpty) {
+    if (!usable) {
       state = AsyncError(
         const ModelException(ModelErrorKind.auth),
         StackTrace.current,
@@ -425,7 +499,7 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
 
     // Bebaskan RAM dari model native lokal bila sebelumnya sedang termuat.
     await _inferenceLock.run(() async {
-      await _closeLocalModelLocked();
+      await _enqueueTransition(_closeLocalModelLocked);
     });
     if (!ref.mounted || _disposed) return false;
 
@@ -449,34 +523,68 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     return true;
   }
 
+  /// Menyegarkan label/status [ModelStatus] ketika profil cloud yang sedang
+  /// aktif disunting dan disimpan dengan "Simpan saja" (tanpa ganti mode).
+  void syncActiveCloudProfile(AiProviderProfile profile) {
+    if (!ref.mounted || _disposed) return;
+    final settings = ref.read(appSettingsProvider);
+    if (settings.aiMode != AiMode.cloud ||
+        settings.activeCloudProfileId != profile.id) {
+      return;
+    }
+    final clean = profile.normalized();
+    final hasModel = clean.modelId.isNotEmpty;
+    if (!hasModel) {
+      ref.read(modelReadyProvider.notifier).reset();
+    }
+    state = AsyncData(
+      (state.value ?? const ModelStatus(mode: AiMode.cloud)).copyWith(
+        ready: hasModel && (state.value?.ready ?? true),
+        mode: AiMode.cloud,
+        modelName: clean.modelId,
+        providerLabel: clean.name,
+      ),
+    );
+  }
+
   /// Beralih kembali ke mode Lokal On-Device.
   ///
   /// Mengembalikan `true` jika model lokal yang dipilih sebelumnya sudah
   /// terpasang dan langsung berhasil diaktifkan.
   Future<bool> switchToLocalMode() async {
+    final previous = state.value;
     await stopGeneration();
     if (!ref.mounted || _disposed) return false;
 
     final settings = ref.read(appSettingsProvider);
-    ref.read(appSettingsProvider.notifier).save(
-      settings.copyWith(aiMode: AiMode.local),
-    );
 
     if (settings.modelVariant.isNotEmpty &&
         await edge_ai.FlutterEdgeAi.isModelInstalled(settings.modelVariant)) {
       try {
-        final status = await _activateLocal(settings.modelVariant);
+        final status = await _activateLocal(
+          settings.modelVariant,
+          resetReadyOnFailure: previous?.mode != AiMode.cloud,
+          beforeReady: () async {
+            if (!ref.mounted) return;
+            final latest = ref.read(appSettingsProvider);
+            ref.read(appSettingsProvider.notifier).save(
+              latest.copyWith(aiMode: AiMode.local),
+            );
+          },
+        );
         if (ref.mounted) state = AsyncData(status);
         return status.ready;
       } catch (e, st) {
         if (ref.mounted) {
-          ref.read(modelReadyProvider.notifier).reset();
           state = AsyncError(ModelException(classifyModelError(e), e), st);
         }
         return false;
       }
     }
 
+    ref.read(appSettingsProvider.notifier).save(
+      settings.copyWith(aiMode: AiMode.local),
+    );
     if (ref.mounted) {
       ref.read(modelReadyProvider.notifier).reset();
       state = const AsyncData(ModelStatus(ready: false, mode: AiMode.local));
@@ -493,10 +601,11 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
   Future<bool> installFromNetwork(ModelOption option, {String? hfToken}) async {
     if (_installInFlight) return false;
     _installInFlight = true;
-    final previous = state.value;
+    final previous = state.value ?? const ModelStatus();
     state = AsyncData(
-      (previous ?? const ModelStatus()).copyWith(
+      previous.copyWith(
         installing: true,
+        phase: ModelInstallPhase.downloading,
         progress: 0,
         modelName: option.name,
         mode: AiMode.local,
@@ -506,14 +615,21 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     final token = _cancelToken = edge_ai.CancelToken();
     final done = _installDone = Completer<void>();
     try {
-      await _installFromNetwork(option, hfToken: hfToken, token: token);
+      await _installFromNetwork(
+        option,
+        hfToken: hfToken,
+        token: token,
+        resetReadyOnFailure: previous.mode != AiMode.cloud,
+      );
       return true;
     } catch (e, st) {
       final kind = classifyModelError(e);
       if (!ref.mounted) return false;
+      final restored = _restoredAfterInstallFailure(previous);
       if (kind == ModelErrorKind.cancelled) {
-        state = AsyncData(previous ?? const ModelStatus());
+        state = AsyncData(restored);
       } else {
+        state = AsyncData(restored);
         state = AsyncError(ModelException(kind, e), st);
       }
       return false;
@@ -529,13 +645,14 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
   Future<bool> installFromFile(String path, ModelOption option) async {
     if (_installInFlight) return false;
     _installInFlight = true;
-    final previous = state.value;
+    final previous = state.value ?? const ModelStatus();
     state = AsyncData(
       ModelStatus(
-        ready: previous?.ready ?? false,
+        ready: previous.ready,
         progress: 0,
         modelName: option.name,
         installing: true,
+        phase: ModelInstallPhase.importing,
         mode: AiMode.local,
       ),
     );
@@ -546,11 +663,26 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
         fileType: option.edgeAiFileType,
       ).fromFile(path).install();
 
-      await _activateLocal(option.fileName);
-      await _persistLocalSelection(
-        fileName: option.fileName,
-        source: 'file',
-        url: '',
+      if (ref.mounted) {
+        state = AsyncData(
+          (state.value ?? previous).copyWith(
+            installing: true,
+            phase: ModelInstallPhase.activating,
+            progress: 1,
+            modelName: option.name,
+            mode: AiMode.local,
+          ),
+        );
+      }
+
+      await _activateLocal(
+        option.fileName,
+        resetReadyOnFailure: previous.mode != AiMode.cloud,
+        beforeReady: () => _persistLocalSelection(
+          fileName: option.fileName,
+          source: 'file',
+          url: '',
+        ),
       );
       if (ref.mounted) {
         state = AsyncData(
@@ -565,15 +697,27 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     } catch (e, st) {
       final kind = classifyModelError(e);
       if (!ref.mounted) return false;
+      final restored = _restoredAfterInstallFailure(previous);
       if (kind == ModelErrorKind.cancelled) {
-        state = AsyncData(previous ?? const ModelStatus());
+        state = AsyncData(restored);
       } else {
+        state = AsyncData(restored);
         state = AsyncError(ModelException(kind, e), st);
       }
       return false;
     } finally {
       _installInFlight = false;
     }
+  }
+
+  ModelStatus _restoredAfterInstallFailure(ModelStatus previous) {
+    final localModelClosed = previous.mode == AiMode.local && _model == null;
+    return previous.copyWith(
+      ready: localModelClosed ? false : previous.ready,
+      installing: false,
+      phase: ModelInstallPhase.idle,
+      progress: 0,
+    );
   }
 
   /// Membatalkan download yang sedang berjalan dan menunggu proses berhenti.
@@ -592,12 +736,13 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     ModelOption option, {
     String? hfToken,
     required edge_ai.CancelToken token,
+    required bool resetReadyOnFailure,
   }) async {
     await edge_ai.FlutterEdgeAi.installModel(
       modelType: option.edgeAiModelType,
       fileType: option.edgeAiFileType,
     )
-        .fromNetwork(option.url, token: hfToken)
+        .fromNetwork(option.url, token: hfToken, foreground: true)
         .withCancelToken(token)
         .withProgress((progress) {
           if (!ref.mounted) return;
@@ -605,17 +750,32 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
             (state.value ?? const ModelStatus()).copyWith(
               progress: progress / 100,
               installing: true,
+              phase: ModelInstallPhase.downloading,
               modelName: option.name,
             ),
           );
         })
         .install();
 
-    await _activateLocal(option.fileName);
-    await _persistLocalSelection(
-      fileName: option.fileName,
-      source: 'network',
-      url: option.url,
+    if (ref.mounted) {
+      state = AsyncData(
+        (state.value ?? const ModelStatus()).copyWith(
+          progress: 1,
+          installing: true,
+          phase: ModelInstallPhase.activating,
+          modelName: option.name,
+        ),
+      );
+    }
+
+    await _activateLocal(
+      option.fileName,
+      resetReadyOnFailure: resetReadyOnFailure,
+      beforeReady: () => _persistLocalSelection(
+        fileName: option.fileName,
+        source: 'network',
+        url: option.url,
+      ),
     );
     if (ref.mounted) {
       state = AsyncData(
@@ -650,6 +810,47 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
   static Future<void> saveHfToken(String token) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('hf_token', token.trim());
+  }
+
+  /// Membaca token HuggingFace tersimpan (kosong bila belum ada).
+  static Future<String> loadHfToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getString('hf_token') ?? '').trim();
+    } catch (e) {
+      AppLogger.debug('loadHfToken failed', e);
+      return '';
+    }
+  }
+
+  /// Menghapus token HuggingFace tersimpan.
+  static Future<void> clearHfToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('hf_token');
+    } catch (e) {
+      AppLogger.debug('clearHfToken failed', e);
+    }
+  }
+
+  /// Statistik penggunaan penyimpanan model on-device (beserta berkas yatim).
+  static Future<edge_ai.StorageStats?> getStorageInfo() async {
+    try {
+      return await edge_ai.FlutterEdgeAi.getStorageInfo();
+    } catch (e) {
+      AppLogger.debug('getStorageInfo failed', e);
+      return null;
+    }
+  }
+
+  /// Membersihkan berkas yatim / sisa unduhan gagal; mengembalikan jumlah file terhapus.
+  static Future<int> cleanupStorage() async {
+    try {
+      return await edge_ai.FlutterEdgeAi.cleanupStorage();
+    } catch (e) {
+      AppLogger.debug('cleanupStorage failed', e);
+      return 0;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -818,8 +1019,14 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
         await chat.addQueryChunk(
           edge_ai.Message.text(text: fullPrompt, isUser: true),
         );
+        if (_disposed || _generationCancelled || isCancelled?.call() == true) {
+          return;
+        }
 
         await for (final chunk in chat.generateChatResponseAsync()) {
+          if (_disposed || _generationCancelled || isCancelled?.call() == true) {
+            break;
+          }
           if (chunk is edge_ai.TextResponse) {
             yield chunk.token;
           }
@@ -840,9 +1047,15 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
   }
 
   /// Mengumpulkan semua token streaming lokal menjadi satu string.
-  Future<String> generateResponse(String fullPrompt) async {
+  Future<String> generateResponse(
+    String fullPrompt, {
+    bool Function()? isCancelled,
+  }) async {
     final buffer = StringBuffer();
-    await for (final token in generateResponseStream(fullPrompt)) {
+    await for (final token in generateResponseStream(
+      fullPrompt,
+      isCancelled: isCancelled,
+    )) {
       buffer.write(token);
     }
     return buffer.toString();

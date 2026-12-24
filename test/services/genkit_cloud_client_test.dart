@@ -1,4 +1,5 @@
 // Unit test — GenkitCloudClient (OpenAI-compat, Anthropic-compat, discovery, speech, cancel).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:virtual_heart/models/ai_provider_profile.dart';
 import 'package:virtual_heart/models/cloud_speech_config.dart';
 import 'package:virtual_heart/models/message.dart';
+import 'package:virtual_heart/services/ai/genkit/compat_http_client.dart';
 import 'package:virtual_heart/services/ai/genkit/elevenlabs_plugin.dart';
 import 'package:virtual_heart/services/ai/genkit/genkit_cloud_client.dart';
 import 'package:virtual_heart/services/ai/prompt_builder.dart';
@@ -349,6 +351,81 @@ void main() {
 
       expect(capturedUri.toString(), 'https://api.groq.com/openai/v1/audio/transcriptions');
       expect(text, 'Terima kasih ya');
+    });
+
+    test('CompatHttpClient membatalkan SSE stream yang macet di tengah jalan secara kooperatif', () async {
+      final chunkCtrl = StreamController<List<int>>();
+      final cancelCtrl = gk.CancellationController();
+
+      final mockInner = MockClient.streaming((req, bodyStream) async {
+        await bodyStream.drain<void>();
+        return http.StreamedResponse(
+          chunkCtrl.stream,
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+
+      final compat = CompatHttpClient(mockInner, cancelToken: cancelCtrl.token);
+      final resp = await compat.send(http.Request('GET', Uri.parse('https://example.com/sse')));
+
+      chunkCtrl.add(utf8.encode('chunk-1'));
+      final received = <String>[];
+      Object? caught;
+
+      final done = resp.stream.listen(
+        (bytes) {
+          received.add(utf8.decode(bytes));
+          cancelCtrl.cancel('user stop');
+        },
+        onError: (Object err) {
+          caught = err;
+        },
+      ).asFuture<void>().catchError((Object err) {
+        caught = err;
+      });
+
+      await done.timeout(const Duration(seconds: 2));
+      expect(received, ['chunk-1']);
+      expect(caught, isA<gk.CancelledException>());
+      await chunkCtrl.close();
+      compat.close();
+    });
+
+    test('fetchAvailableModels menggabungkan custom headers secara case-insensitive', () async {
+      late Map<String, String> capturedHeaders;
+      final client = GenkitCloudClient(
+        httpClientFactory: () => MockClient((req) async {
+          capturedHeaders = req.headers;
+          return http.Response(jsonEncode({'data': [{'id': 'claude-sonnet-4-6'}]}), 200);
+        }),
+      );
+
+      await client.fetchAvailableModels(
+        providerType: LlmProviderType.anthropic,
+        apiKey: 'real-key',
+        headers: const {
+          'accept': 'application/vnd.custom+json',
+          'Anthropic-Version': '2024-01-01',
+          'X-API-KEY': 'stale-key',
+        },
+      );
+
+      expect(capturedHeaders['accept'], 'application/vnd.custom+json');
+      expect(
+        capturedHeaders.keys.where((k) => k.toLowerCase() == 'accept'),
+        hasLength(1),
+      );
+      expect(capturedHeaders['Anthropic-Version'], '2024-01-01');
+      expect(
+        capturedHeaders.keys.where((k) => k.toLowerCase() == 'anthropic-version'),
+        hasLength(1),
+      );
+      expect(capturedHeaders['x-api-key'], 'real-key');
+      expect(
+        capturedHeaders.keys.where((k) => k.toLowerCase() == 'x-api-key'),
+        hasLength(1),
+      );
     });
   });
 }

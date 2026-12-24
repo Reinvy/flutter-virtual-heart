@@ -37,46 +37,57 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     save(state.copyWith(conversationSummary: summary));
   }
 
-  /// Menghapus semua percakapan (FR-19): pesan + ringkasan konteksnya.
+  /// Menghapus semua percakapan (FR-19): pesan + ringkasan konteksnya secara atomik.
   void deleteAllConversations() {
     final db = ref.read(objectBoxServiceProvider);
-    db.store.runInTransaction(TxMode.write, () => db.messageBox.removeAll());
-    save(state.copyWith(conversationSummary: '', summaryMessageCount: 0));
+    final updated = state.copyWith(conversationSummary: '', summaryMessageCount: 0);
+    db.store.runInTransaction(TxMode.write, () {
+      db.messageBox.removeAll();
+      db.appSettingsBox.put(updated);
+    });
+    state = updated;
   }
 
-  /// Mereset data persona saja: persona, memori, mood, dan percakapan.
+  /// Mereset data persona saja: persona, memori, mood, dan percakapan secara atomik.
   ///
   /// Identitas model dan preferensi lain (tema, bahasa, suara, notifikasi)
   /// dipertahankan supaya pengguna tidak perlu mengunduh ulang model 1–2 GB.
   Future<void> resetPersonaData() async {
     final db = ref.read(objectBoxServiceProvider);
+    final updated = state.copyWith(
+      isPersonaSetup: false,
+      conversationSummary: '',
+      summaryMessageCount: 0,
+    );
     db.store.runInTransaction(TxMode.write, () {
       db.personaBox.removeAll();
       db.memoryFactBox.removeAll();
       db.moodStateBox.removeAll();
       db.messageBox.removeAll();
+      db.appSettingsBox.put(updated);
     });
-    save(
-      state.copyWith(
-        isPersonaSetup: false,
-        conversationSummary: '',
-        summaryMessageCount: 0,
-      ),
-    );
+    state = updated;
   }
 
   /// Mereset seluruh data lokal (FR-19): persona, memori, mood, pesan, settings,
-  /// token HuggingFace, dan file ekspor chat.
+  /// profil Cloud BYOK & API key, token HuggingFace, file ekspor chat, rekaman
+  /// STT temporer, backup DB korup, dan unggahan model tak terpakai.
   ///
-  /// File model yang sudah diunduh **tidak** dihapus: identitas model
+  /// File model lokal yang sedang aktif **tidak** dihapus: identitas model
   /// (`modelVariant`/`modelSource`/`modelUrl`) ikut dipertahankan supaya model
   /// tetap bisa dipakai tanpa mengunduh ulang.
   Future<void> resetAllData() async {
     final db = ref.read(objectBoxServiceProvider);
     final previous = state;
 
+    late List<String> knownSecretKeys;
     late AppSettings fresh;
     db.store.runInTransaction(TxMode.write, () {
+      knownSecretKeys = [
+        for (final p in db.aiProviderProfileBox.getAll())
+          if (p.profileKey.trim().isNotEmpty)
+            SecretKeys.forLlmProfile(p.profileKey.trim()),
+      ];
       db.personaBox.removeAll();
       db.memoryFactBox.removeAll();
       db.moodStateBox.removeAll();
@@ -94,16 +105,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     });
 
     await _clearHfToken();
-    await _clearByokSecrets();
-    await _deleteExportFiles();
+    await _clearByokSecrets(knownKeys: knownSecretKeys);
+    await _deleteResidualFiles(
+      keepUploadedFileName:
+          previous.modelSource == 'file' ? previous.modelVariant.trim() : '',
+    );
 
     if (ref.mounted) state = fresh;
   }
 
   /// Menghapus seluruh API key BYOK dari penyimpanan terenkripsi.
-  Future<void> _clearByokSecrets() async {
+  Future<void> _clearByokSecrets({Iterable<String> knownKeys = const []}) async {
     try {
-      await ref.read(secretStoreProvider).deleteAllByokSecrets();
+      await ref
+          .read(secretStoreProvider)
+          .deleteAllByokSecrets(knownKeys: knownKeys);
     } catch (e) {
       AppLogger.debug('BYOK secret cleanup skipped', e);
     }
@@ -119,19 +135,65 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
-  /// Menghapus file ekspor chat lama di dokumen aplikasi.
-  Future<void> _deleteExportFiles() async {
+  /// Menghapus file ekspor chat lama, direktori backup DB korup, rekaman STT
+  /// temporer, dan berkas unggahan model yang tidak lagi menjadi model aktif.
+  Future<void> _deleteResidualFiles({String keepUploadedFileName = ''}) async {
     try {
       final dir = await getApplicationDocumentsDirectory();
       await for (final entity in dir.list()) {
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name == null) continue;
+        if (entity is File &&
+            name.startsWith('virtualheart_') &&
+            name.endsWith('.txt')) {
+          await entity.delete();
+        } else if (entity is Directory &&
+            name.startsWith('virtualheartdb.corrupt-')) {
+          await entity.delete(recursive: true);
+        }
+      }
+    } catch (e) {
+      AppLogger.debug('Documents residual cleanup skipped', e);
+    }
+
+    try {
+      final tempDir = await getTemporaryDirectory();
+      await for (final entity in tempDir.list()) {
         if (entity is! File) continue;
-        final name = entity.uri.pathSegments.last;
-        if (name.startsWith('virtualheart_') && name.endsWith('.txt')) {
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name != null &&
+            name.startsWith('vh_stt_') &&
+            name.endsWith('.wav')) {
           await entity.delete();
         }
       }
     } catch (e) {
-      AppLogger.debug('Export file cleanup skipped', e);
+      AppLogger.debug('Temp STT wav cleanup skipped', e);
+    }
+
+    try {
+      final support = await getApplicationSupportDirectory();
+      final uploadDir = Directory('${support.path}/model_uploads');
+      if (await uploadDir.exists()) {
+        if (keepUploadedFileName.isEmpty) {
+          await uploadDir.delete(recursive: true);
+        } else {
+          await for (final entity in uploadDir.list()) {
+            final name = entity.uri.pathSegments
+                .where((s) => s.isNotEmpty)
+                .lastOrNull;
+            if (name != null && name != keepUploadedFileName) {
+              await entity.delete(recursive: true);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      AppLogger.debug('Model uploads cleanup skipped', e);
     }
   }
 }

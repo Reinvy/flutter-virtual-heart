@@ -26,10 +26,13 @@ class MoodState {
   MoodState({
     this.id = 0,
     MoodType current = MoodType.happy,
-    this.intensity = 0.7,
+    double intensity = 0.7,
     DateTime? lastUpdatedAt,
     DateTime? lastInteractionAt,
-  }) : lastUpdatedAt = lastUpdatedAt ?? DateTime.now(),
+  }) : intensity = intensity.isFinite
+           ? intensity.clamp(0.0, 1.0).toDouble()
+           : 0.7,
+       lastUpdatedAt = lastUpdatedAt ?? DateTime.now(),
        lastInteractionAt = lastInteractionAt ?? DateTime.now() {
     currentIndex = current.index;
   }

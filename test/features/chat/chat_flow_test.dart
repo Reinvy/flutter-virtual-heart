@@ -198,7 +198,10 @@ class _FakeModelService extends ModelServiceNotifier {
   }
 
   @override
-  Future<String> generateResponse(String fullPrompt) async {
+  Future<String> generateResponse(
+    String fullPrompt, {
+    bool Function()? isCancelled,
+  }) async {
     summaryCalls++;
     return 'Ringkasan percakapan hangat.';
   }

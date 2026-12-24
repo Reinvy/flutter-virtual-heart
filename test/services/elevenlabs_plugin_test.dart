@@ -1,4 +1,5 @@
 // Unit test — custom ElevenLabsGenkitPlugin (TTS, STT Scribe, Voices, WAV wrap, errors).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -200,6 +201,30 @@ void main() {
       final wav = wrapPcmAsWav(rawPcm, sampleRate: 24000);
       expect(wav.length, 44 + rawPcm.length);
       expect(pcmFromWav(wav), rawPcm);
+    });
+
+    test('ElevenLabsVoicesApi.fetchVoices menghormati cancelToken dan timeout', () async {
+      final neverDone = Completer<http.Response>();
+      final hangingClient = MockClient((_) => neverDone.future);
+      final cancel = gk.CancellationController();
+
+      final future = ElevenLabsVoicesApi.fetchVoices(
+        apiKey: 'el-key',
+        httpClient: hangingClient,
+        cancelToken: cancel.token,
+      );
+      cancel.cancel('user closed sheet');
+
+      await expectLater(future, throwsA(isA<gk.CancelledException>()));
+
+      await expectLater(
+        ElevenLabsVoicesApi.fetchVoices(
+          apiKey: 'el-key',
+          httpClient: hangingClient,
+          timeout: const Duration(milliseconds: 25),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
     });
   });
 }
