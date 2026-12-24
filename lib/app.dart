@@ -33,10 +33,12 @@ class _VirtualHeartAppState extends ConsumerState<VirtualHeartApp> {
     _lifecycleObserver = AppLifecycleObserver(ref);
     WidgetsBinding.instance.addObserver(_lifecycleObserver!);
 
-    final notifications = NotificationService();
+    final notifications = ref.read(notificationServiceProvider);
     _tapSubscription = notifications.taps.listen(_handleNotificationTap);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _lifecycleObserver?.onColdStart();
       _handleNotificationTap(notifications.takePendingTap());
     });
   }

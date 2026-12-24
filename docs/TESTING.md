@@ -44,15 +44,17 @@ diam-diam.
 | `test/core/model_error_test.dart` | `classifyModelError` (exception bertipe `flutter_edge_ai` & `GenkitException`, regex batas kata HTTP, bebas false positive `/storage/emulated/0/`) |
 | `test/core/model_service_lock_test.dart` | `AsyncFifoLock` serialisasi FIFO dan pelepasan kunci saat error |
 | `test/core/mood_service_test.dart` | `MoodService`: sentimen ID/EN, negasi, tawa berulang, `longing`, bobot user 1.5×, peluruhan waktu, `clock` injeksi, clamp `NaN` |
-| `test/core/notification_time_test.dart` | `nextInstanceOf` (hari ini/besok/akhir bulan, `Asia/Jakarta`) |
+| `test/core/notification_time_test.dart` | `nextInstanceOf` (hari ini/besok/akhir bulan/clamping, `Asia/Jakarta`) & `resolveFallbackLocation` (offset zona waktu) |
 | `test/core/objectbox_settings_test.dart` | persistensi **semua** field `AppSettings` (termasuk `aiMode`, `activeCloudProfileId`, Cloud speech backends) + `normalized()` |
 | `test/core/prompt_builder_test.dart` | batas karakter prompt Lokal & `PromptLimits.forCloud`, `buildCloudMessages` turn alternation, 12–100 fakta, sanitasi, pesan blokir, `selectMemoryFacts` |
 | `test/core/router_guard_test.dart` | matriks `resolveRedirect` (gate, `/privacy`, `/model-download`, `/hub`) |
+| `test/core/speech_mapping_test.dart` | `resolveQwen3Language` (pemetaan BCP-47/ISO-639-1 → `qwen3SupportedLanguages`, fallback `'auto'`) & `SttService.systemLocale` |
 | `test/core/wav_pcm_test.dart` | parser WAV: chunk `LIST`/`JUNK`, padding ganjil, tanpa `data` |
 | `test/services/ai_provider_key_isolation_test.dart` | isolasi API key BYOK: prioritas key khusus speech, pencocokan host endpoint LLM reuse (mencegah kebocoran DeepSeek/OpenRouter/xAI ke OpenAI/Groq) |
 | `test/services/provider_config_builder_test.dart` | normalisasi URL Anthropic/Google, sanitizer opsi Anthropic/Gemini/OpenAI, speech options |
 | `test/services/elevenlabs_plugin_test.dart` | `ElevenLabsGenkitPlugin` TTS/STT via Genkit + `MockClient`, `fetchVoices` (+ cancel/timeout), `wrapPcmAsWav`, pemetaan HTTP 401/429 |
 | `test/services/genkit_cloud_client_test.dart` | `GenkitCloudClient` streaming SSE & unary, `CompatHttpClient` mid-stream cancel, header case-insensitive `fetchAvailableModels`, Cloud TTS/STT |
+| `test/services/notification_lifecycle_test.dart` | `NotificationNotifier.applySettings` (channel terlokalisasi, pesan pagi personal, izin ditolak), `handleCheckin`, `AppLifecycleObserver` (stop TTS/cancel STT pada background/inactive) |
 | `test/services/settings_service_test.dart` | `AppSettingsNotifier`: transaksi atomik `deleteAllConversations`/`resetPersonaData`, `resetAllData` (`knownKeys` BYOK + pertahankan model lokal) |
 | `test/features/chat/chat_bubble_test.dart` | kapsul user solid, editorial thread AI, timestamp, speaker, gambar disanitasi |
 | `test/features/chat/chat_flow_test.dart` | `InputBar` `isVoice`, `retryLastResponse`, `summaryMessageCount`, `cancelGeneration`, mode Cloud BYOK multi-turn & `enableBackgroundTasks=false` & HTTP 401 |

@@ -47,5 +47,42 @@ void main() {
       expect(next.hour, 7);
       expect(next.minute, 45);
     });
+
+    test('nilai hour/minute di luar rentang di-clamp aman (0..23, 0..59)', () {
+      final now = tz.TZDateTime(jakarta, 2026, 11, 9, 10, 0);
+      final high = nextInstanceOf(29, 99, now);
+      expect(high.hour, 23);
+      expect(high.minute, 59);
+      expect(high.day, 9);
+
+      final low = nextInstanceOf(-5, -10, now);
+      expect(low.hour, 0);
+      expect(low.minute, 0);
+      expect(low.day, 10);
+    });
+  });
+
+  group('resolveFallbackLocation', () {
+    test('mencocokkan offset WIB (+7h), UTC (0h), dan negatif (-5h)', () {
+      final ref = DateTime.utc(2026, 1, 15, 12, 0);
+
+      final wib = resolveFallbackLocation(const Duration(hours: 7), now: ref);
+      expect(wib, isNotNull);
+      expect(
+        wib!.timeZone(ref.millisecondsSinceEpoch).offset,
+        const Duration(hours: 7),
+      );
+
+      final utc = resolveFallbackLocation(Duration.zero, now: ref);
+      expect(utc, isNotNull);
+      expect(utc!.timeZone(ref.millisecondsSinceEpoch).offset, Duration.zero);
+
+      final est = resolveFallbackLocation(const Duration(hours: -5), now: ref);
+      expect(est, isNotNull);
+      expect(
+        est!.timeZone(ref.millisecondsSinceEpoch).offset,
+        const Duration(hours: -5),
+      );
+    });
   });
 }

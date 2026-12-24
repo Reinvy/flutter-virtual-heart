@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_edge_ai/flutter_edge_ai.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:genkit/genkit.dart' as gk;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -14,6 +16,7 @@ import '../core/utils/wav_pcm.dart';
 import '../models/ai_provider_profile.dart';
 import '../models/cloud_speech_config.dart';
 import 'ai/genkit/genkit_cloud_client.dart';
+import 'ai/model_service.dart';
 import 'ai/speech_model_catalog.dart';
 
 /// Hasil memulai sesi dikte.
@@ -23,7 +26,7 @@ enum SttStartResult { started, permissionDenied, unavailable, busy }
 ///
 /// - **system** (`speech_to_text`): dikte OS, tanpa unduhan model.
 /// - **gemma** (`flutter_edge_ai_speech`): rekam WAV 16 kHz mono via [record] →
-///   transkrip on-device dengan moonshine-tiny.
+///   transkrip on-device dengan moonshine-tiny (jendela tetap 5 detik, EN).
 /// - **elevenlabs** / **openai** / **google**: rekam WAV 16 kHz mono via [record]
 ///   → transkrip Cloud BYOK melalui [GenkitCloudClient] (ElevenLabs Scribe /
 ///   OpenAI & Groq Whisper / Google Gemini Audio).
@@ -35,24 +38,76 @@ class SttService {
   static const Set<String> cloudBackends = {'elevenlabs', 'openai', 'google'};
   static bool isCloudBackend(String backend) => cloudBackends.contains(backend);
 
+  /// Durasi rekam maksimum untuk Cloud STT (120 detik) & Moonshine on-device (5 detik).
+  static const Duration maxCloudRecordDuration = Duration(seconds: 120);
+  static const Duration maxMoonshineRecordDuration = Duration(seconds: 5);
+
   final AudioRecorder _recorder = AudioRecorder();
   final SpeechToText _speech = SpeechToText();
+  final _listeningController = StreamController<bool>.broadcast();
 
   bool _localReady = false;
+  bool _systemInitialized = false;
   bool _isListening = false;
   bool _starting = false;
+  bool _transcribing = false;
   bool _cancelRequested = false;
   bool _hasSystemTranscript = false;
+  String? _activeBackend;
   String? _recordPath;
   String _lastWords = '';
+  Object? _lastError;
+  Completer<void>? _finalResultCompleter;
+  Timer? _maxRecordTimer;
   Future<bool>? _preparingLocal;
   gk.CancellationController? _activeCloudCancel;
+  CancelToken? _installCancelToken;
 
   bool get isListening => _isListening;
+  bool get isTranscribing => _transcribing;
 
-  /// `true` bila model on-device [model] sedang aktif di engine.
-  bool isModelActive(String model) =>
-      model == 'moonshine' && _localReady && FlutterEdgeAi.hasActiveStt();
+  /// Stream perubahan status rekam (`true` = sedang mendengar, `false` = berhenti).
+  ///
+  /// Memungkinkan UI segera keluar dari mode rekam saat OS menghentikan dikte
+  /// karena hening atau batas durasi rekam tercapai.
+  Stream<bool> get listeningChanges => _listeningController.stream;
+
+  /// Mengambil (dan menghapus) error transkripsi terakhir (jika ada).
+  Object? takeLastError() {
+    final err = _lastError;
+    _lastError = null;
+    return err;
+  }
+
+  /// `true` bila model on-device [model] sedang aktif di engine (termasuk cold start).
+  bool isModelActive(String model) {
+    if (model != 'moonshine' || !FlutterEdgeAi.hasActiveStt()) return false;
+    final activeType = FlutterEdgeAi.activeSttSpec?.sttModelType;
+    if (activeType != null) {
+      return activeType == SttModelType.moonshine;
+    }
+    return _localReady;
+  }
+
+  /// Menghapus berkas rekaman sementara yatim (`vh_stt_*.wav`) dari sesi terdahulu.
+  static Future<void> cleanupOrphanRecordings() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      await for (final entity in dir.list()) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .lastOrNull;
+        if (name != null &&
+            name.startsWith('vh_stt_') &&
+            name.endsWith('.wav')) {
+          await entity.delete();
+        }
+      }
+    } catch (e) {
+      AppLogger.debug('Orphan STT recording cleanup skipped', e);
+    }
+  }
 
   // ── Public API ───────────────────────────────────────────────────────────
 
@@ -63,6 +118,14 @@ class SttService {
     void Function(int percent)? onProgress,
   }) {
     return _prepare(backend: backend, model: model, onProgress: onProgress);
+  }
+
+  /// Membatalkan unduhan model STT on-device yang sedang berjalan (jika ada).
+  void cancelDownload() {
+    final token = _installCancelToken;
+    if (token != null && !token.isCancelled) {
+      token.cancel('User cancelled STT download');
+    }
   }
 
   /// Memastikan backend siap (izin mikrofon + model/engine).
@@ -81,11 +144,13 @@ class SttService {
     String? languageCode,
     CloudSpeechConfig? cloudConfig,
     String? apiKey,
+    VoidCallback? onMaxDurationReached,
   }) async {
-    if (_isListening || _starting) return SttStartResult.busy;
+    if (_isListening || _starting || _transcribing) return SttStartResult.busy;
     _starting = true;
     _cancelRequested = false;
     _hasSystemTranscript = false;
+    _lastError = null;
     try {
       final granted = await _requestMicrophone();
       if (_cancelRequested) return SttStartResult.unavailable;
@@ -104,33 +169,42 @@ class SttService {
         if (!ready) return SttStartResult.unavailable;
       }
 
+      _activeBackend = backend;
+
       if (backend == 'system') {
         _lastWords = '';
+        _finalResultCompleter = Completer<void>();
         await _speech.listen(
           onResult: (SpeechRecognitionResult result) {
             _lastWords = result.recognizedWords;
             if (_lastWords.trim().isNotEmpty) {
               _hasSystemTranscript = true;
             }
+            if (result.finalResult) {
+              final c = _finalResultCompleter;
+              if (c != null && !c.isCompleted) c.complete();
+            }
           },
           listenOptions: SpeechListenOptions(
-            listenMode: ListenMode.confirmation,
+            listenMode: ListenMode.dictation,
             cancelOnError: true,
             partialResults: true,
-            localeId: _systemLocale(languageCode),
+            localeId: systemLocale(languageCode),
           ),
         );
         if (_cancelRequested) {
           await _speech.cancel();
+          _activeBackend = null;
           return SttStartResult.unavailable;
         }
-        _isListening = true;
+        _setListening(true);
         return SttStartResult.started;
       }
 
       final dir = await getTemporaryDirectory();
       final path =
           '${dir.path}/vh_stt_${DateTime.now().millisecondsSinceEpoch}.wav';
+      _recordPath = path;
       await _recorder.start(
         const RecordConfig(
           encoder: AudioEncoder.wav,
@@ -139,17 +213,28 @@ class SttService {
         ),
         path: path,
       );
-      _recordPath = path;
       if (_cancelRequested) {
         await _recorder.cancel();
         await _deleteRecording();
+        _activeBackend = null;
         return SttStartResult.unavailable;
       }
-      _isListening = true;
+      _setListening(true);
+
+      final cap = isCloudBackend(backend)
+          ? maxCloudRecordDuration
+          : maxMoonshineRecordDuration;
+      _maxRecordTimer?.cancel();
+      _maxRecordTimer = Timer(cap, () {
+        if (!_isListening) return;
+        onMaxDurationReached?.call();
+      });
+
       return SttStartResult.started;
     } catch (e) {
       AppLogger.debug('STT start failed', e);
-      _isListening = false;
+      _activeBackend = null;
+      _setListening(false);
       await _deleteRecording();
       return SttStartResult.unavailable;
     } finally {
@@ -157,33 +242,54 @@ class SttService {
     }
   }
 
-  /// Menghentikan rekaman dan mengembalikan transkripsi sesuai [backend].
+  /// Menghentikan rekaman dan mengembalikan transkripsi sesuai backend sesi aktif.
+  ///
+  /// Bila [rethrowErrors] `true`, error transkripsi (mis. HTTP 401/429/timeout
+  /// pada Cloud STT) dilempar sebagai [ModelException] agar UI dapat menampilkan
+  /// pesan spesifik.
   Future<String> stopListening({
     String backend = 'system',
     String? languageCode,
     CloudSpeechConfig? cloudConfig,
     String? apiKey,
     GenkitCloudClient? cloudClient,
+    bool rethrowErrors = false,
   }) async {
-    if (backend == 'system') {
+    _maxRecordTimer?.cancel();
+    _maxRecordTimer = null;
+    final effectiveBackend = _activeBackend ?? backend;
+    _activeBackend = null;
+    _lastError = null;
+
+    if (effectiveBackend == 'system') {
       if (!_isListening && !_hasSystemTranscript) return '';
-      _isListening = false;
+      _setListening(false);
       _hasSystemTranscript = false;
       try {
         await _speech.stop();
+        final completer = _finalResultCompleter;
+        if (completer != null && !completer.isCompleted) {
+          await completer.future.timeout(
+            const Duration(milliseconds: 600),
+            onTimeout: () {},
+          );
+        }
         final result = _lastWords.trim();
         _lastWords = '';
+        _finalResultCompleter = null;
         return result;
       } catch (e) {
         AppLogger.debug('System STT stop failed', e);
         final result = _lastWords.trim();
         _lastWords = '';
+        _finalResultCompleter = null;
         return result;
       }
     }
 
     if (!_isListening) return '';
-    _isListening = false;
+    _setListening(false);
+    _transcribing = true;
 
     gk.CancellationController? cancelCtrl;
     try {
@@ -196,12 +302,12 @@ class SttService {
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) return '';
 
-      if (isCloudBackend(backend)) {
+      if (isCloudBackend(effectiveBackend)) {
         cancelCtrl = gk.CancellationController();
         _activeCloudCancel = cancelCtrl;
         final client = cloudClient ?? const GenkitCloudClient();
         return (await client.transcribeAudio(
-          backend: backend,
+          backend: effectiveBackend,
           config: cloudConfig ?? CloudSpeechConfig(),
           apiKey: apiKey ?? '',
           wavBytes: bytes,
@@ -216,9 +322,14 @@ class SttService {
       final recognizer = await FlutterEdgeAi.getActiveStt();
       return (await recognizer.transcribe(pcm)).trim();
     } catch (e) {
-      AppLogger.debug('STT transcription failed ($backend)', e);
+      _lastError = e;
+      AppLogger.debug('STT transcription failed ($effectiveBackend)', e);
+      if (rethrowErrors) {
+        throw ModelException(classifyModelError(e), e);
+      }
       return '';
     } finally {
+      _transcribing = false;
       if (cancelCtrl != null && identical(_activeCloudCancel, cancelCtrl)) {
         _activeCloudCancel = null;
       }
@@ -229,9 +340,17 @@ class SttService {
   /// Membatalkan sesi tanpa hasil.
   Future<void> cancel() async {
     _cancelRequested = true;
-    _isListening = false;
+    _maxRecordTimer?.cancel();
+    _maxRecordTimer = null;
+    _setListening(false);
+    _activeBackend = null;
     _hasSystemTranscript = false;
     _lastWords = '';
+    final completer = _finalResultCompleter;
+    _finalResultCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
     final cloudCancel = _activeCloudCancel;
     _activeCloudCancel = null;
     if (cloudCancel != null && !cloudCancel.isCancelled) {
@@ -252,6 +371,14 @@ class SttService {
   }
 
   // ── Private ─────────────────────────────────────────────────────────────
+
+  void _setListening(bool value) {
+    if (_isListening == value) return;
+    _isListening = value;
+    if (!_listeningController.isClosed) {
+      _listeningController.add(value);
+    }
+  }
 
   bool _isCloudReady({
     required String backend,
@@ -284,13 +411,19 @@ class SttService {
   }) async {
     if (isCloudBackend(backend)) return true;
     if (backend == 'system') {
+      if (_systemInitialized) return true;
       try {
-        return await _speech.initialize(
-          onError: (_) => _isListening = false,
+        final ok = await _speech.initialize(
+          onError: (_) => _setListening(false),
           onStatus: (status) {
-            if (status == SpeechToText.notListeningStatus) _isListening = false;
+            if (status == SpeechToText.notListeningStatus ||
+                status == SpeechToText.doneStatus) {
+              _setListening(false);
+            }
           },
         );
+        _systemInitialized = ok;
+        return ok;
       } catch (e) {
         AppLogger.debug('System STT init failed', e);
         return false;
@@ -298,17 +431,19 @@ class SttService {
     }
 
     if (model != 'moonshine') return false;
-    if (_localReady && FlutterEdgeAi.hasActiveStt()) return true;
+    if (isModelActive(model)) return true;
     final pending = _preparingLocal;
     if (pending != null) return pending;
 
+    final token = _installCancelToken = CancelToken();
     final future = () async {
       try {
-        if (!FlutterEdgeAi.hasActiveStt()) {
+        if (!isModelActive(model)) {
           await FlutterEdgeAi.installStt()
               .modelFromNetwork(kSttModelUrl)
               .tokenizerFromNetwork(kSttTokenizerUrl)
               .ofType(sttModelById(model).edgeAiSttType!)
+              .withCancelToken(token)
               .withProgress((p) => onProgress?.call(p))
               .install();
         }
@@ -318,6 +453,9 @@ class SttService {
         AppLogger.debug('STT model unavailable', e);
         return false;
       } finally {
+        if (identical(_installCancelToken, token)) {
+          _installCancelToken = null;
+        }
         _preparingLocal = null;
       }
     }();
@@ -339,8 +477,11 @@ class SttService {
   }
 
   /// `speech_to_text` memakai format locale `ll_CC` (underscore).
-  static String _systemLocale(String? languageCode) {
-    if (languageCode == null || languageCode.isEmpty) return 'id_ID';
-    return languageCode.replaceAll('-', '_');
+  static String systemLocale(String? languageCode) {
+    final clean = languageCode?.trim();
+    if (clean == null || clean.isEmpty) return 'id_ID';
+    return clean.replaceAll('-', '_');
   }
 }
+
+final sttServiceProvider = Provider<SttService>((_) => SttService());

@@ -21,7 +21,7 @@ bergeser).
 | --- | --- | --- | --- | --- | --- |
 | KI-05 | sedang | Chat | `lib/features/chat/chat_screen.dart` (`_speakMessage`) | backlog | Tidak ada pemilihan suara per persona; suara bersifat global (`AppSettings.tts*`). FR-03/FR-07 `Partial`. |
 | KI-06 | rendah | Notifikasi | `lib/services/notification_service.dart` (`scheduleSpecialDay`) | backlog | API special-day tersedia tetapi belum ada UI (FR-17 `Backlog`). |
-| KI-08 | rendah | Speech | `lib/services/tts_service.dart` (`_speakOnDevice`) | open | Selesai playback TTS **on-device PCM (`gemma`)** diperkirakan dari durasi PCM (timer), bukan callback plugin; kalimat terakhir bisa terpotong/berlebih. Cloud TTS (`elevenlabs`/`openai`/`google`) sudah memakai callback akurat `AudioPlayer.onPlayerComplete`. |
+| KI-08 | rendah | Speech | `lib/services/tts_service.dart` (`_speakOnDevice`) | fixed | Playback TTS on-device PCM (`gemma`) sekarang memakai `FlutterPcmSound.setFeedCallback` (`remainingFrames == 0`) dengan `ByteData.sublistView(pcm)` dan `LogLevel.none` (ditambah timer cadangan pengaman), dan Cloud TTS memakai `AudioPlayer.onPlayerComplete` + `onPlayerStateChanged`. |
 | KI-09 | sedang | Model | `lib/services/ai/model_service.dart` | open | Tidak ada preflight ruang penyimpanan / peringatan RAM rendah sebelum mengunduh model 0.1–1.7 GB. Error `storage` baru muncul setelah kegagalan OS. |
 | KI-21 | rendah | Chat | `lib/features/chat/widgets/chat_bubble.dart` (`_BubbleContent`) | fixed | Sintaks gambar markdown dari model (tanda `!` + alt + target dalam tanda kurung) dibuang dan `imageBuilder` mengembalikan `SizedBox.shrink()`, sehingga AI tidak bisa memicu permintaan jaringan. Efek samping: gambar markdown tidak pernah tampil (trade-off privasi yang disengaja). |
 | KI-22 | rendah | Persona | `lib/core/l10n/app_strings.dart` (`personaHobbyLabel`), `lib/features/persona/persona_options.dart` (`kHobbiesList`) | fixed | Tag di `PersonaConfig.hobbies` tetap bahasa Inggris agar stabil lintas migrasi, sementara label UI sudah diterjemahkan ID/EN lewat `AppStrings.personaHobbyLabel`. |
@@ -30,7 +30,7 @@ bergeser).
 
 | ID | Severity | Area | Bukti | Status | Catatan |
 | --- | --- | --- | --- | --- | --- |
-| KI-11 | rendah | i18n | `lib/services/notification_service.dart` (fallback channel copy), `lib/features/settings/widgets/data_privacy_section.dart` (nama file ekspor) | partial | Deflection safety, error model, header ekspor, body notifikasi, dan kebijakan privasi sudah lewat `AppStrings`. Sisa hardcode hanya nama channel Android (tidak terlihat sebagai kalimat UI) dan nama file ekspor. |
+| KI-11 | rendah | i18n | `lib/features/settings/widgets/data_privacy_section.dart` (nama file ekspor) | partial | Deflection safety, error model, header ekspor, body & nama/deskripsi channel notifikasi, dan kebijakan privasi sudah lewat `AppStrings`. Sisa non-lokalisasi hanya pola nama file ekspor (`virtualheart_chat_*.txt`). |
 
 ## 4. Data & arsitektur
 

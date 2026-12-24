@@ -86,17 +86,39 @@ class NotificationService {
       final info = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(info.identifier));
     } catch (e) {
-      // Fallback aman: `tz.local` tetap UTC bila deteksi zona gagal.
-      AppLogger.debug('Timezone fallback to UTC', e);
+      final fallback = resolveFallbackLocation(DateTime.now().timeZoneOffset);
+      if (fallback != null) {
+        tz.setLocalLocation(fallback);
+        AppLogger.debug(
+          'Timezone fallback matched offset to ${fallback.name}',
+          e,
+        );
+      } else {
+        AppLogger.debug('Timezone fallback to UTC', e);
+      }
     }
 
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const iosInit = DarwinInitializationSettings(
+    const darwinInit = DarwinInitializationSettings(
       requestAlertPermission: false, // we request explicitly below
       requestBadgePermission: false,
       requestSoundPermission: false,
     );
-    const initSettings = InitializationSettings(android: androidInit, iOS: iosInit);
+    const linuxInit = LinuxInitializationSettings(
+      defaultActionName: 'Open VirtualHeart',
+    );
+    const windowsInit = WindowsInitializationSettings(
+      appName: 'VirtualHeart',
+      appUserModelId: 'com.virtualheart.app',
+      guid: '9e6b2d4a-3f1c-4a8e-b7d2-6c5f4e1a8b90',
+    );
+    const initSettings = InitializationSettings(
+      android: androidInit,
+      iOS: darwinInit,
+      macOS: darwinInit,
+      linux: linuxInit,
+      windows: windowsInit,
+    );
 
     await _plugin.initialize(
       settings: initSettings,
@@ -104,13 +126,18 @@ class NotificationService {
         _tapController.add(response.payload);
       },
     );
-    _initialized = true;
 
-    // Cold start: app dibuka dari notifikasi — simpan payload untuk UI.
-    final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp ?? false) {
-      _pendingTap = launch!.notificationResponse?.payload;
+    // Cold start: app dibuka dari notifikasi — simpan payload sebelum menandai
+    // `_initialized = true` agar pemanggil konkuren tidak melewatkan `_pendingTap`.
+    try {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        _pendingTap = launch!.notificationResponse?.payload;
+      }
+    } catch (e) {
+      AppLogger.debug('Notification launch details unavailable', e);
     }
+    _initialized = true;
   }
 
   // ── Tap stream ────────────────────────────────────────────────────────
@@ -205,6 +232,10 @@ class NotificationService {
     final pool = (messages != null && messages.isNotEmpty) ? messages : _morningMessages;
     final body = pool[_rng.nextInt(pool.length)];
     final scheduledDate = nextInstanceOf(hour, minute, tz.TZDateTime.now(tz.local));
+    if (Platform.isLinux) {
+      AppLogger.debug('zonedSchedule skipped on Linux');
+      return;
+    }
     await _plugin.zonedSchedule(
       id: _kMorningNotifId,
       title: personaName,
@@ -222,6 +253,11 @@ class NotificationService {
           icon: '@mipmap/ic_launcher',
         ),
         iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+        macOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,
@@ -255,6 +291,10 @@ class NotificationService {
   }) async {
     if (hoursFromNow <= 0) return;
     await _ensureInitialized();
+    if (Platform.isLinux) {
+      AppLogger.debug('zonedSchedule skipped on Linux');
+      return;
+    }
 
     final pool = (messages != null && messages.isNotEmpty) ? messages : _checkinMessages;
     final body = pool[_rng.nextInt(pool.length)];
@@ -276,6 +316,11 @@ class NotificationService {
           icon: '@mipmap/ic_launcher',
         ),
         iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: false,
+          presentSound: true,
+        ),
+        macOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: false,
           presentSound: true,
@@ -306,8 +351,15 @@ class NotificationService {
     String message, {
     String personaName = 'VirtualHeart',
     int slotIndex = 0,
+    String? channelName,
+    String? channelDescription,
   }) async {
+    if (slotIndex < 0) return;
     await _ensureInitialized();
+    if (Platform.isLinux) {
+      AppLogger.debug('zonedSchedule skipped on Linux');
+      return;
+    }
 
     final scheduledDate = tz.TZDateTime.from(date, tz.local);
 
@@ -323,13 +375,18 @@ class NotificationService {
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _kSpecialDayChannelId,
-          'Special Day',
-          channelDescription: 'Notifications for meaningful moments.',
+          channelName ?? 'Special Day',
+          channelDescription: channelDescription ?? 'Notifications for meaningful moments.',
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
         ),
         iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+        macOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,
@@ -341,6 +398,7 @@ class NotificationService {
 
   /// Cancels a special day notification at [slotIndex].
   Future<void> cancelSpecialDay({int slotIndex = 0}) async {
+    if (slotIndex < 0) return;
     await _ensureInitialized();
     await _plugin.cancel(id: _kSpecialDayBaseId + slotIndex);
   }

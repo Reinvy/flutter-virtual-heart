@@ -282,31 +282,43 @@ Whisper).
 | `google` | `GenkitCloudClient` + `genkit_google_genai` → `wrapPcmAsWav` (24 kHz 16-bit mono) → `audioplayers` | `gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts`; suara prebuilt (Aoede, Kore, Puck, dll.) + style prompt; reuse key LLM opsional |
 
 - Setiap utterance diberi nomor urut; `stop()` menaikkan nomor urut, membatalkan request HTTP Cloud
-  aktif (`CancellationToken`), menghentikan playback, dan menghapus file audio sementara.
-- Callback selesai Cloud TTS memakai event akurat `AudioPlayer.onPlayerComplete` (tidak lagi
-  perkiraan timer); perkiraan timer hanya tersisa untuk playback PCM on-device (`gemma`).
+  aktif (`CancellationToken`), menghentikan playback, melepas `FlutterPcmSound`, dan menghapus file
+  audio sementara. `AppLifecycleObserver` memanggil `stop()` secara otomatis saat app masuk
+  `paused`/`inactive`/`hidden`.
+- `resolveQwen3Language` memetakan kode BCP-47 (`en-US`, `id-ID`, dll.) ke nama bahasa valid
+  `qwen3SupportedLanguages` (fallback `'auto'`) agar Qwen3-TTS tidak pernah melempar `ArgumentError`.
+- Callback selesai Cloud TTS memakai event `AudioPlayer.onPlayerComplete` (+ fallback
+  `onPlayerStateChanged`), sedangkan playback PCM on-device (`gemma`) memakai
+  `FlutterPcmSound.setFeedCallback` (`remainingFrames == 0`) dengan `ByteData.sublistView(pcm)` dan
+  `LogLevel.none` (serta timer cadangan keamanan).
+- `isModelActive` mengecek `FlutterEdgeAi.activeTtsSpec` agar status model terpasang akurat sejak
+  cold start, dan `cancelDownload()` mendukung pembatalan unduhan via `CancelToken`.
 
 ### STT (`SttService`)
 
 | Backend | Implementasi | Catatan |
 | --- | --- | --- |
-| `system` | `speech_to_text` | locale dari bahasa app (`id-ID`/`en-US`) |
-| `gemma` | rekam 16 kHz mono WAV (`record`) → `pcmFromWav` → `FlutterEdgeAi.getActiveStt().transcribe()` | model moonshine-tiny (111 MB, EN, maks. 5 dtk) |
-| `elevenlabs` | rekam 16 kHz mono WAV → `GenkitCloudClient` + `ElevenLabsGenkitPlugin` (`scribe_v2`/`scribe_v1`) | opsi `tag_audio_events` & `diarize` |
-| `openai` | rekam 16 kHz mono WAV → `GenkitCloudClient` + `genkit_openai` | `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1`, atau preset **Groq Whisper** (`whisper-large-v3-turbo`); opsi prompt & temperature |
-| `google` | rekam 16 kHz mono WAV → `GenkitCloudClient` + `genkit_google_genai` | multimodal audio-to-text (`gemini-2.5-flash` / `gemini-2.5-pro`) |
+| `system` | `speech_to_text` (`ListenMode.dictation`, tunggu `finalResult` hingga 600 ms) | locale dari bahasa app (`id_ID`/`en_US`), init sekali |
+| `gemma` | rekam 16 kHz mono WAV (`record`, batas 5 detik) → `pcmFromWav` → `FlutterEdgeAi.getActiveStt().transcribe()` | model moonshine-tiny (111 MB, EN, maks. 5 dtk) |
+| `elevenlabs` | rekam 16 kHz mono WAV (batas 120 detik) → `GenkitCloudClient` + `ElevenLabsGenkitPlugin` (`scribe_v2`/`scribe_v1`) | opsi `tag_audio_events` & `diarize` |
+| `openai` | rekam 16 kHz mono WAV (batas 120 detik) → `GenkitCloudClient` + `genkit_openai` | `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1`, atau preset **Groq Whisper** (`whisper-large-v3-turbo`); opsi prompt & temperature |
+| `google` | rekam 16 kHz mono WAV (batas 120 detik) → `GenkitCloudClient` + `genkit_google_genai` | multimodal audio-to-text (`gemini-2.5-flash` / `gemini-2.5-pro`) |
 
 `pcmFromWav` (`core/utils/wav_pcm.dart`) membaca chunk RIFF (`LIST`/`JUNK` sebelum `data`
-ditangani, padding ganjil dilewati) dan melempar `FormatException` bila tidak ada chunk `data`.
+ditangani, padding ganjil dilewati, validasi PCM 16-bit mono) dan melempar `FormatException` bila
+tidak valid.
 
 `startListening` mengembalikan `SttStartResult` (`started`, `permissionDenied`, `unavailable`,
-`busy`) agar UI bisa menawarkan "Buka Pengaturan" saat izin ditolak. `_isListening` baru diset
-setelah recorder/listener benar-benar mulai, dan file rekaman sementara selalu dihapus di
-`finally` (termasuk saat transkripsi cloud/lokal gagal atau sesi dibatalkan).
+`busy` — termasuk saat sedang `isTranscribing`), memancarkan perubahan status melalui
+`listeningChanges`, dan membatasi durasi rekam otomatis (5 dtk Moonshine / 120 dtk Cloud).
+`stopListening` mengikat backend aktif sesi, menangkap error lewat `takeLastError()` (atau
+melempar `ModelException` bila `rethrowErrors: true`), dan selalu menghapus file rekaman sementara
+di `finally`. Sisa berkas `vh_stt_*.wav` yatim dibersihkan pada cold start lewat
+`SttService.cleanupOrphanRecordings()`.
 
 ## 10. Batas yang diketahui
 
-Lihat [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md): tanpa preflight storage/RAM lokal, selesai playback
-TTS on-device via timer (Cloud TTS sudah akurat via `audioplayers`), serta verifikasi live API
+Lihat [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md): tanpa preflight storage/RAM lokal, keterbatasan
+`genkit_google_genai 1.2.0` tanpa custom `httpClient`/`headers` (KI-28), serta verifikasi live API
 pihak ketiga dengan API key asli & audio perangkat fisik masih berstatus `unverified` di lingkungan
 host ini.

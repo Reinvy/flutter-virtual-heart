@@ -98,7 +98,7 @@ lib/
     └── notifications/  # app_lifecycle_observer, notification_controller
 ```
 
-## 3. Provider (23)
+## 3. Provider (25)
 
 | Provider | Tipe | State | File |
 | --- | --- | --- | --- |
@@ -123,6 +123,8 @@ lib/
 | `memoryFactsProvider` | `NotifierProvider` | `List<MemoryFact>` | `features/memory/memory_controller.dart` |
 | `moodServiceProvider` | `Provider` | `MoodService` | `services/mood_service.dart` |
 | `moodProvider` | `NotifierProvider` | `MoodState` | `features/chat/mood_provider.dart` |
+| `ttsServiceProvider` | `Provider` | `TtsService` | `services/tts_service.dart` |
+| `sttServiceProvider` | `Provider` | `SttService` | `services/stt_service.dart` |
 | `notificationServiceProvider` | `Provider` | `NotificationService` | `services/notification_service.dart` |
 | `notificationProvider` | `AsyncNotifierProvider` | `void` | `features/notifications/notification_controller.dart` |
 
@@ -199,9 +201,9 @@ parameter profil ke `GenkitCloudClient`.
 | `SecretStore` | provider (`SecureSecretStore`) | enkripsi API key BYOK via `flutter_secure_storage` (Keystore/Keychain) |
 | `GenkitCloudClient` | provider | membangun instance `Genkit(isDevEnv: false, promptDir: null)` per panggilan untuk Google, Anthropic, OpenAI, dan `ElevenLabsGenkitPlugin` |
 | `ModelServiceNotifier` | provider | orkestrator hybrid Lokal (`InferenceModel`/`InferenceChat`/`CancelToken`) & Cloud BYOK (`CancellationToken`); FIFO `AsyncFifoLock` + serialisasi `_engineTransition` |
-| `SttService` | singleton (`factory`) | `AudioRecorder` + `SpeechToText` + transkripsi Cloud via `GenkitCloudClient` |
-| `TtsService` | singleton (`factory`) | `FlutterTts` + `FlutterPcmSound` + `AudioPlayer` (`audioplayers`) untuk Cloud TTS dengan cleanup file sementara |
-| `NotificationService` | singleton (`factory`) | plugin, zona waktu, `StreamController` broadcast tap |
+| `SttService` | singleton + `sttServiceProvider` | `AudioRecorder` + `SpeechToText` (`ListenMode.dictation`) + Cloud STT; stream `listeningChanges`, batas durasi (120 dtk Cloud / 5 dtk Moonshine), dihentikan otomatis oleh `AppLifecycleObserver` saat background |
+| `TtsService` | singleton + `ttsServiceProvider` | `FlutterTts` + `FlutterPcmSound` (callback drain `setFeedCallback`, log `none`) + `AudioPlayer` Cloud TTS; dihentikan otomatis oleh `AppLifecycleObserver` saat background |
+| `NotificationService` | singleton + `notificationServiceProvider` | plugin desktop-safe (Android/iOS/macOS/Linux/Windows), fallback offset zona waktu, channel terlokalisasi, `StreamController` broadcast tap |
 | `AppLogger` | static | hanya mencetak di debug build; tidak pernah mencetak API key |
 
 ## 7. Aturan layer

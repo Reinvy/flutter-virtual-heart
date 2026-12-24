@@ -23,16 +23,22 @@ class NotificationNotifier extends AsyncNotifier<void> {
   }
 
   /// Menyinkronkan ulang semua jadwal notifikasi dengan [settings].
-  Future<void> applySettings(AppSettings settings) async {
+  ///
+  /// Mengembalikan `true` bila sinkronisasi berhasil (dan izin tersedia bila
+  /// jadwal pagi diaktifkan), atau `false` bila izin belum diberikan / gagal.
+  Future<bool> applySettings(AppSettings settings) async {
     final seq = ++_applySeq;
     state = const AsyncLoading();
     try {
-      await _enqueue(() => _sync(settings));
+      final ok = await _enqueue(() => _sync(settings));
       if (ref.mounted && seq == _applySeq) state = const AsyncData(null);
+      return ok;
     } catch (e, st) {
       if (ref.mounted && seq == _applySeq) state = AsyncError(e, st);
+      return false;
     }
   }
+
   /// Meminta izin notifikasi OS.
   Future<bool> requestPermission() {
     return ref.read(notificationServiceProvider).requestPermission();
@@ -63,6 +69,8 @@ class NotificationNotifier extends AsyncNotifier<void> {
         hoursFromNow: settings.notificationCheckinHours,
         personaName: _personaName(),
         messages: strings.checkinMessages,
+        channelName: strings.notifChannelCheckinName,
+        channelDescription: strings.notifChannelCheckinDesc,
       );
     });
   }
@@ -76,26 +84,30 @@ class NotificationNotifier extends AsyncNotifier<void> {
     return result;
   }
 
-  Future<void> _sync(AppSettings settings) async {
-    if (!ref.mounted) return;
+  Future<bool> _sync(AppSettings settings) async {
+    if (!ref.mounted) return false;
     final svc = ref.read(notificationServiceProvider);
     final strings = ref.read(appStringsProvider);
     final persona = _personaName();
+    var allApplied = true;
 
     if (settings.notificationMorningEnabled) {
       if (!await svc.hasPermission()) {
         await svc.cancelMorningMessage();
-        return;
+        allApplied = false;
+      } else {
+        final parts = settings.notificationMorningTime.split(':');
+        final hour = int.tryParse(parts.first) ?? 8;
+        final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+        await svc.scheduleMorningMessage(
+          hour,
+          minute,
+          personaName: persona,
+          messages: _morningMessages(strings),
+          channelName: strings.notifChannelMorningName,
+          channelDescription: strings.notifChannelMorningDesc,
+        );
       }
-      final parts = settings.notificationMorningTime.split(':');
-      final hour = int.tryParse(parts.first) ?? 7;
-      final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-      await svc.scheduleMorningMessage(
-        hour,
-        minute,
-        personaName: persona,
-        messages: strings.morningMessages,
-      );
     } else {
       await svc.cancelMorningMessage();
     }
@@ -103,16 +115,38 @@ class NotificationNotifier extends AsyncNotifier<void> {
     if (!settings.notificationCheckinEnabled) {
       await svc.cancelCheckinNotification();
     }
+    return allApplied;
+  }
+
+  List<String> _morningMessages(AppStrings strings) {
+    final nickname = _userNickname();
+    if (nickname.isEmpty) return strings.morningMessages;
+    return [
+      for (var i = 0; i < strings.morningMessages.length; i++)
+        strings.morningMessageFor(nickname, i),
+    ];
   }
 
   /// Nama persona asli dari ObjectBox (fallback nama app).
   String _personaName() {
     try {
       final persona = ref.read(personaProvider);
-      return (persona?.name.isNotEmpty ?? false) ? persona!.name : 'VirtualHeart';
+      return (persona?.name.trim().isNotEmpty ?? false)
+          ? persona!.name.trim()
+          : 'VirtualHeart';
     } catch (e) {
       AppLogger.debug('Persona name fallback', e);
       return 'VirtualHeart';
+    }
+  }
+
+  String _userNickname() {
+    try {
+      final persona = ref.read(personaProvider);
+      return persona?.nicknameForUser.trim() ?? '';
+    } catch (e) {
+      AppLogger.debug('User nickname fallback', e);
+      return '';
     }
   }
 }
