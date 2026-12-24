@@ -7,7 +7,6 @@ import '../../core/l10n/app_strings.dart';
 import '../../models/app_settings.dart';
 import '../../models/memory_fact.dart';
 import '../../models/message.dart';
-import 'package:virtual_heart/services/database/objectbox_provider.dart';
 import '../../models/persona_config.dart';
 import '../../services/ai/ai_provider_controller.dart';
 import '../../services/ai/content_safety.dart';
@@ -15,15 +14,22 @@ import '../../services/ai/memory_extractor.dart';
 import '../../services/ai/memory_fact_merger.dart';
 import '../../services/ai/model_service.dart';
 import '../../services/ai/prompt_builder.dart';
+import '../../services/database/objectbox_provider.dart';
 import '../../services/mood_service.dart';
+import '../../services/settings/settings_service.dart';
 import '../memory/memory_controller.dart';
-import 'package:virtual_heart/services/settings/settings_service.dart';
 import 'chat_models.dart';
 import 'mood_provider.dart';
 
 class ChatNotifier extends Notifier<ChatState> {
+  static const Duration _streamEmitInterval = Duration(milliseconds: 40);
+
   /// Generasi yang sedang berjalan (ditunggu oleh [cancelGeneration]).
   Future<void>? _inFlight;
+
+  /// Future pembatalan bersama agar panggilan [cancelGeneration] tumpang tindih
+  /// menunggu operasi yang sama.
+  Future<void>? _cancelFuture;
   bool _cancelling = false;
 
   /// Antrean post-process (memori + ringkasan) agar tidak tumpang tindih.
@@ -72,7 +78,18 @@ class ChatNotifier extends Notifier<ChatState> {
   /// Menghentikan generasi yang sedang berjalan dan menunggu tulis DB selesai.
   ///
   /// Dipakai tombol stop dan sebelum aksi destruktif (reset/hapus).
-  Future<void> cancelGeneration() async {
+  Future<void> cancelGeneration() {
+    final existing = _cancelFuture;
+    if (existing != null) return existing;
+
+    final future = _cancelGenerationInternal().whenComplete(() {
+      _cancelFuture = null;
+    });
+    _cancelFuture = future;
+    return future;
+  }
+
+  Future<void> _cancelGenerationInternal() async {
     _cancelling = true;
     _cancelRequested = true;
     try {
@@ -105,12 +122,32 @@ class ChatNotifier extends Notifier<ChatState> {
     state = state.copyWith(clearError: true);
   }
 
+  /// Menghapus satu pesan dari riwayat lokal.
+  void deleteMessage(int id) {
+    if (!ref.mounted || state.isTyping || _cancelling) return;
+    if (id != 0) {
+      ref.read(objectBoxServiceProvider).messageBox.remove(id);
+    }
+    state = state.copyWith(
+      messages: state.messages.where((m) => m.id != id).toList(),
+    );
+  }
+
   /// Mengulang jawaban untuk pesan user terakhir tanpa menyimpan pesan baru.
   Future<void> retryLastResponse() {
     if (!ref.mounted || state.isTyping || _cancelling) return Future.value();
     final messages = state.messages;
-    final lastUserIndex = messages.lastIndexWhere((m) => m.role == MessageRole.user);
+    final lastUserIndex = messages.lastIndexWhere(
+      (m) => m.role == MessageRole.user,
+    );
     if (lastUserIndex < 0) return Future.value();
+
+    final last = messages[lastUserIndex];
+    // Jangan pernah melompati gate keamanan pada pesan user yang terblokir.
+    if (last.isBlocked) {
+      state = state.copyWith(clearError: true);
+      return Future.value();
+    }
 
     final db = ref.read(objectBoxServiceProvider);
     final trailingIds = <int>[];
@@ -126,7 +163,6 @@ class ChatNotifier extends Notifier<ChatState> {
       state = state.copyWith(messages: retained, clearError: true);
     }
 
-    final last = retained[lastUserIndex];
     final history = retained
         .sublist(0, lastUserIndex)
         .where((m) => !m.isBlocked)
@@ -143,6 +179,7 @@ class ChatNotifier extends Notifier<ChatState> {
     _inFlight = future;
     return future;
   }
+
   // -------------------------------------------------------------------------
   // Send / generate
   // -------------------------------------------------------------------------
@@ -180,6 +217,7 @@ class ChatNotifier extends Notifier<ChatState> {
         content: _deflection(inputCheck.redirect!, strings),
         timestamp: DateTime.now(),
         mood: mood.current.name,
+        isBlocked: true,
       );
       db.messageBox.put(safetyMsg);
       if (!ref.mounted) return;
@@ -207,7 +245,11 @@ class ChatNotifier extends Notifier<ChatState> {
     required AppStrings strings,
   }) async {
     if (!ref.mounted) return;
-    state = state.copyWith(isTyping: true, streamingBuffer: '', clearError: true);
+    state = state.copyWith(
+      isTyping: true,
+      streamingBuffer: '',
+      clearError: true,
+    );
 
     final db = ref.read(objectBoxServiceProvider);
     final model = ref.read(modelServiceProvider.notifier);
@@ -232,6 +274,7 @@ class ChatNotifier extends Notifier<ChatState> {
         PromptBuilder.selectMemoryFacts(
           allFacts,
           maxFacts: limits.maxMemoryFacts,
+          queryText: latestUserInput,
         ),
       );
 
@@ -244,11 +287,16 @@ class ChatNotifier extends Notifier<ChatState> {
         limits: limits,
         enforceShortReply: cloudProfile?.enforceShortReply ?? true,
         customSystemPrompt: cloudProfile?.customSystemPrompt ?? '',
+        queryText: latestUserInput,
       );
 
-      // Holdback 64 karakter: token terakhir tidak langsung tampil sehingga
-      // pola terlarang sempat terdeteksi sebelum terlihat pengguna.
+      // Holdback 64 karakter (aman terhadap surrogate pair UTF-16) & throttle
+      // 40 ms agar render Markdown tetap mulus saat streaming cepat.
       const holdback = 64;
+      final emitClock = Stopwatch()..start();
+      var lastEmitted = '';
+      var hasEmittedVisible = false;
+
       await for (final token in model.generateChatStream(
         systemPrompt: systemPrompt,
         history: history,
@@ -258,19 +306,25 @@ class ChatNotifier extends Notifier<ChatState> {
         if (_cancelRequested || !ref.mounted) break;
         buffer.write(token);
         final full = buffer.toString();
-        final tail = full.length > 256
-            ? full.substring(full.length - 256)
-            : full;
+        final tail = safeUtf16Tail(full, 256);
         final check = ContentSafety.validateOutput(tail);
         if (check.isBlocked) {
           blockedRedirect = check.redirect!;
           await model.stopGeneration();
           break;
         }
-        final visible =
-            full.length <= holdback ? '' : full.substring(0, full.length - holdback);
+        final visible = full.length <= holdback
+            ? ''
+            : safeUtf16Prefix(full, full.length - holdback);
         if (_cancelRequested || !ref.mounted) break;
-        state = state.copyWith(streamingBuffer: visible);
+        if (visible.isNotEmpty &&
+            visible != lastEmitted &&
+            (!hasEmittedVisible || emitClock.elapsed >= _streamEmitInterval)) {
+          hasEmittedVisible = true;
+          lastEmitted = visible;
+          emitClock.reset();
+          state = state.copyWith(streamingBuffer: visible);
+        }
       }
     } on ContextLimitReachedException {
       failure = ChatErrorKind.contextLimit;
@@ -283,14 +337,19 @@ class ChatNotifier extends Notifier<ChatState> {
 
     final raw = buffer.toString();
 
-    // Generasi gagal / dibatalkan sebelum selesai.
+    // Generasi gagal sebelum selesai.
     if (failure != null) {
       final partial = raw.trim();
       if (partial.isNotEmpty && blockedRedirect == null) {
+        final partialCheck = ContentSafety.validateOutput(partial);
+        final partialBlocked = partialCheck.isBlocked;
         final aiMsg = Message(
           role: MessageRole.assistant,
-          content: partial,
+          content: partialBlocked
+              ? _deflection(partialCheck.redirect!, strings)
+              : partial,
           timestamp: DateTime.now(),
+          isBlocked: partialBlocked,
         );
         db.messageBox.put(aiMsg);
         if (!ref.mounted) return;
@@ -298,7 +357,7 @@ class ChatNotifier extends Notifier<ChatState> {
           messages: [...state.messages, aiMsg],
           isTyping: false,
           streamingBuffer: '',
-          error: ChatError(failure),
+          error: ChatError(failure, canRetry: !partialBlocked),
         );
       } else {
         state = state.copyWith(
@@ -312,15 +371,20 @@ class ChatNotifier extends Notifier<ChatState> {
 
     // Gate output terakhir untuk sisa token yang masih di holdback.
     final outputCheck = ContentSafety.validateOutput(raw);
-    final redirect = blockedRedirect ?? (outputCheck.isBlocked ? outputCheck.redirect : null);
-    final finalContent = redirect != null ? _deflection(redirect, strings) : raw.trim();
+    final redirect =
+        blockedRedirect ?? (outputCheck.isBlocked ? outputCheck.redirect : null);
+    final finalContent = redirect != null
+        ? _deflection(redirect, strings)
+        : raw.trim();
 
     if (finalContent.isEmpty) {
       state = state.copyWith(
         isTyping: false,
         streamingBuffer: '',
         error: ChatError(
-          _cancelRequested ? ChatErrorKind.interrupted : ChatErrorKind.generationFailed,
+          _cancelRequested
+              ? ChatErrorKind.interrupted
+              : ChatErrorKind.generationFailed,
           canRetry: true,
         ),
       );
@@ -337,6 +401,7 @@ class ChatNotifier extends Notifier<ChatState> {
       content: finalContent,
       timestamp: DateTime.now(),
       mood: updatedMood.current.name,
+      isBlocked: redirect != null,
     );
     db.messageBox.put(aiMsg);
     if (!ref.mounted) return;
@@ -344,7 +409,9 @@ class ChatNotifier extends Notifier<ChatState> {
       messages: [...state.messages, aiMsg],
       isTyping: false,
       streamingBuffer: '',
-      error: _cancelRequested ? const ChatError(ChatErrorKind.interrupted) : null,
+      error: _cancelRequested
+          ? const ChatError(ChatErrorKind.interrupted, canRetry: true)
+          : null,
     );
     ref.read(moodProvider.notifier).refresh();
 
@@ -352,7 +419,14 @@ class ChatNotifier extends Notifier<ChatState> {
     // ringkasan, maupun penanda fakta yang dipakai.
     if (redirect != null || _cancelRequested) return;
 
-    _stampReferencedFacts(db.memoryFactBox, usedFacts);
+    final stamped = _stampReferencedFacts(
+      db.memoryFactBox,
+      usedFacts,
+      latestUserInput,
+    );
+    if (stamped && ref.mounted) {
+      ref.invalidate(memoryFactsProvider);
+    }
     _enqueuePostProcess(latestUserInput, finalContent);
   }
 
@@ -370,6 +444,7 @@ class ChatNotifier extends Notifier<ChatState> {
   Future<void> _postProcess(String userMessage, String aiResponse) async {
     if (_cancelRequested || !ref.mounted) return;
     final db = ref.read(objectBoxServiceProvider);
+    bool isCancelled() => _cancelRequested || !ref.mounted;
 
     // Ekstraksi fakta memori (FR-11).
     try {
@@ -378,17 +453,23 @@ class ChatNotifier extends Notifier<ChatState> {
         conversation,
         (p) => ref
             .read(modelServiceProvider.notifier)
-            .generateBackgroundResponse(p),
+            .generateBackgroundResponse(p, isCancelled: isCancelled),
       );
-      if (_cancelRequested || !ref.mounted) return;
+      if (isCancelled()) return;
       if (facts.isNotEmpty) {
-        final result = mergeFacts(
-          existing: db.memoryFactBox.getAll(),
-          incoming: facts,
-          sourceSnippet: userMessage,
-        );
-        if (result.deleteIds.isNotEmpty) db.memoryFactBox.removeMany(result.deleteIds);
-        if (result.upserts.isNotEmpty) db.memoryFactBox.putMany(result.upserts);
+        db.store.runInTransaction(TxMode.write, () {
+          final result = mergeFacts(
+            existing: db.memoryFactBox.getAll(),
+            incoming: facts,
+            sourceSnippet: userMessage,
+          );
+          if (result.deleteIds.isNotEmpty) {
+            db.memoryFactBox.removeMany(result.deleteIds);
+          }
+          if (result.upserts.isNotEmpty) {
+            db.memoryFactBox.putMany(result.upserts);
+          }
+        });
         if (ref.mounted) ref.invalidate(memoryFactsProvider);
       }
     } catch (e) {
@@ -397,7 +478,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
     // Ringkasan percakapan setiap [PromptBuilder.summarizationInterval] pesan
     // baru yang belum diringkas (FR-13).
-    if (_cancelRequested || !ref.mounted) return;
+    if (isCancelled()) return;
     try {
       final settings = db.getOrCreateSettings();
       final allMessages = db.messageBox.getAll()..sort(compareMessages);
@@ -408,12 +489,13 @@ class ChatNotifier extends Notifier<ChatState> {
         final prompt = PromptBuilder.buildSummarizationPrompt(
           visible,
           language: settings.language,
+          previousSummary: settings.conversationSummary,
         );
-        if (_cancelRequested || !ref.mounted) return;
+        if (isCancelled()) return;
         final summary = await ref
             .read(modelServiceProvider.notifier)
-            .generateBackgroundResponse(prompt);
-        if (_cancelRequested || !ref.mounted) return;
+            .generateBackgroundResponse(prompt, isCancelled: isCancelled);
+        if (isCancelled()) return;
         final cleaned = _cleanSummary(summary);
         if (cleaned.isNotEmpty) {
           final notifier = ref.read(appSettingsProvider.notifier);
@@ -430,15 +512,55 @@ class ChatNotifier extends Notifier<ChatState> {
     }
   }
 
-  /// Menandai `lastReferencedAt` hanya untuk fakta yang benar-benar dipakai,
-  /// dan hanya setelah generasi sukses.
-  static void _stampReferencedFacts(Box<MemoryFact> box, List<MemoryFact> facts) {
-    if (facts.isEmpty) return;
+  /// Menandai `lastReferencedAt` HANYA untuk fakta yang relevan dengan pesan
+  /// pengguna dan masih tersimpan di [box].
+  static bool _stampReferencedFacts(
+    Box<MemoryFact> box,
+    List<MemoryFact> usedFacts,
+    String queryText,
+  ) {
+    if (usedFacts.isEmpty) return false;
+    final matched = PromptBuilder.findMatchedFacts(usedFacts, queryText);
+    if (matched.isEmpty) return false;
+
+    final existingIds = {
+      for (final f in box.getAll())
+        if (f.id != 0) f.id,
+    };
     final now = DateTime.now();
-    for (final fact in facts) {
+    final updates = <MemoryFact>[];
+    for (final fact in matched) {
+      if (fact.id != 0 && !existingIds.contains(fact.id)) continue;
       fact.lastReferencedAt = now;
+      updates.add(fact);
     }
-    box.putMany(facts);
+    if (updates.isEmpty) return false;
+    box.putMany(updates);
+    return true;
+  }
+
+  /// Memotong awal string hingga paling banyak [end] unit UTF-16 tanpa
+  /// membelah pasangan surrogate (mis. emoji).
+  static String safeUtf16Prefix(String value, int end) {
+    if (end <= 0) return '';
+    if (end >= value.length) return value;
+    var cut = end;
+    final last = value.codeUnitAt(cut - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) cut -= 1;
+    return value.substring(0, cut);
+  }
+
+  /// Mengambil paling banyak [maxLen] unit UTF-16 terakhir tanpa membelah
+  /// pasangan surrogate di awal potongan.
+  static String safeUtf16Tail(String value, int maxLen) {
+    if (maxLen <= 0) return '';
+    if (value.length <= maxLen) return value;
+    var start = value.length - maxLen;
+    final first = value.codeUnitAt(start);
+    if (first >= 0xDC00 && first <= 0xDFFF && start + 1 < value.length) {
+      start += 1;
+    }
+    return value.substring(start);
   }
 
   static String _cleanSummary(String raw) {
@@ -472,15 +594,16 @@ class ChatNotifier extends Notifier<ChatState> {
   }
 
   /// Memetakan [SafetyRedirect] ke teks terlokalisasi.
-  static String _deflection(SafetyRedirect redirect, AppStrings strings) => switch (redirect) {
-    SafetyRedirect.explicitSexual => strings.safetyExplicit,
-    SafetyRedirect.explicitSexualOutput => strings.safetyExplicitOutput,
-    SafetyRedirect.selfHarm => strings.safetySelfHarm,
-    SafetyRedirect.professionalAdvice => strings.safetyProfessionalAdvice,
-    SafetyRedirect.hateSpeech => strings.safetyHateSpeech,
-    SafetyRedirect.violence => strings.safetyViolence,
-    SafetyRedirect.personaBreak => strings.safetyPersonaBreak,
-  };
+  static String _deflection(SafetyRedirect redirect, AppStrings strings) =>
+      switch (redirect) {
+        SafetyRedirect.explicitSexual => strings.safetyExplicit,
+        SafetyRedirect.explicitSexualOutput => strings.safetyExplicitOutput,
+        SafetyRedirect.selfHarm => strings.safetySelfHarm,
+        SafetyRedirect.professionalAdvice => strings.safetyProfessionalAdvice,
+        SafetyRedirect.hateSpeech => strings.safetyHateSpeech,
+        SafetyRedirect.violence => strings.safetyViolence,
+        SafetyRedirect.personaBreak => strings.safetyPersonaBreak,
+      };
 }
 
 final chatProvider = NotifierProvider<ChatNotifier, ChatState>(ChatNotifier.new);

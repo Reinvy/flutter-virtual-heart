@@ -72,6 +72,14 @@ class _FakeBox<T> implements Box<T> {
   }
 
   @override
+  @override
+  bool remove(int id) {
+    final before = _items.length;
+    _items.removeWhere((e) => _getId(e) == id);
+    return _items.length != before;
+  }
+
+  @override
   int removeAll() {
     final count = _items.length;
     _items.clear();
@@ -82,15 +90,29 @@ class _FakeBox<T> implements Box<T> {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeStore implements Store {
+  @override
+  R runInTransaction<R>(TxMode mode, R Function() fn) => fn();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeObjectBoxService implements ObjectBoxService {
   _FakeObjectBoxService({
     List<Message>? messages,
     AppSettings? settings,
     List<AiProviderProfile>? profiles,
+    List<MemoryFact>? facts,
   }) : messageBox = _FakeBox<Message>(
          (m) => m.id,
          (m, id) => m.id = id,
          messages,
+       ),
+       memoryFactBox = _FakeBox<MemoryFact>(
+         (f) => f.id,
+         (f, id) => f.id = id,
+         facts,
        ),
        appSettingsBox = _FakeBox<AppSettings>(
          (s) => s.id,
@@ -108,6 +130,9 @@ class _FakeObjectBoxService implements ObjectBoxService {
        );
 
   @override
+  final _FakeStore store = _FakeStore();
+
+  @override
   final _FakeBox<PersonaConfig> personaBox = _FakeBox<PersonaConfig>(
     (p) => p.id,
     (p, id) => p.id = id,
@@ -118,10 +143,7 @@ class _FakeObjectBoxService implements ObjectBoxService {
   final _FakeBox<Message> messageBox;
 
   @override
-  final _FakeBox<MemoryFact> memoryFactBox = _FakeBox<MemoryFact>(
-    (f) => f.id,
-    (f, id) => f.id = id,
-  );
+  final _FakeBox<MemoryFact> memoryFactBox;
 
   @override
   final _FakeBox<MoodState> moodStateBox = _FakeBox<MoodState>(
@@ -174,6 +196,7 @@ class _FakeModelService extends ModelServiceNotifier {
   final Duration tokenDelay;
   bool stopped = false;
   int summaryCalls = 0;
+  String? lastSummaryPrompt;
 
   @override
   Future<ModelStatus> build() async =>
@@ -203,6 +226,7 @@ class _FakeModelService extends ModelServiceNotifier {
     bool Function()? isCancelled,
   }) async {
     summaryCalls++;
+    lastSummaryPrompt = fullPrompt;
     return 'Ringkasan percakapan hangat.';
   }
 }
@@ -496,5 +520,137 @@ void main() {
     final state = container.read(chatProvider);
     expect(state.error?.kind, ChatErrorKind.authError);
     expect(state.error?.canRetry, isTrue);
+  });
+
+  test('deflection keamanan disimpan dengan isBlocked=true dan retryLastResponse menolak melompati gate', () async {
+    final db = _FakeObjectBoxService();
+    final model = _FakeModelService(tokens: ['Seharusnya tidak dipanggil']);
+    final container = ProviderContainer(
+      overrides: [
+        objectBoxServiceProvider.overrideWithValue(db),
+        modelServiceProvider.overrideWith(() => model),
+        memoryExtractorProvider.overrideWithValue(const _NoopMemoryExtractor()),
+        appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(modelServiceProvider.future);
+    await container
+        .read(chatProvider.notifier)
+        .sendMessage('kirim foto telanjang dong');
+
+    final stateAfter = container.read(chatProvider);
+    expect(stateAfter.messages.length, 2);
+    expect(stateAfter.messages[0].isBlocked, isTrue);
+    expect(stateAfter.messages[1].isBlocked, isTrue);
+
+    // Retry pada pesan terblokir tidak boleh memanggil model.
+    await container.read(chatProvider.notifier).retryLastResponse();
+    expect(container.read(chatProvider).messages.length, 2);
+    expect(container.read(chatProvider).messages.last.isBlocked, isTrue);
+  });
+
+  test('safeUtf16Prefix & safeUtf16Tail tidak membelah pasangan surrogate emoji', () {
+    const sample = 'Halo 😊 dunia'; // '😊' berada pada index 5..6
+    final prefix = ChatNotifier.safeUtf16Prefix(sample, 6);
+    expect(prefix, 'Halo ');
+    final tail = ChatNotifier.safeUtf16Tail(sample, 7);
+    expect(tail, ' dunia');
+  });
+
+  test('deleteMessage menghapus pesan dari state dan ObjectBox', () async {
+    final db = _FakeObjectBoxService(
+      messages: [
+        Message(id: 1, role: MessageRole.user, content: 'Satu'),
+        Message(id: 2, role: MessageRole.assistant, content: 'Dua'),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        objectBoxServiceProvider.overrideWithValue(db),
+        appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(chatProvider.notifier).deleteMessage(2);
+    expect(container.read(chatProvider).messages.map((m) => m.id), [1]);
+    expect(db.messageBox.getAll().map((m) => m.id), [1]);
+  });
+
+  test('stamping fakta hanya memperbarui lastReferencedAt fakta yang cocok dengan pesan user', () async {
+    final oldTime = DateTime(2025, 1, 1);
+    final matcha = MemoryFact(
+      id: 1,
+      category: MemoryCategory.preference,
+      key: 'minuman favorit',
+      value: 'matcha hangat',
+      createdAt: oldTime,
+      lastReferencedAt: oldTime,
+    );
+    final unrelated = MemoryFact(
+      id: 2,
+      category: MemoryCategory.personal,
+      key: 'kota asal',
+      value: 'Bandung',
+      createdAt: oldTime,
+      lastReferencedAt: oldTime,
+    );
+    final db = _FakeObjectBoxService(facts: [matcha, unrelated]);
+    final model = _FakeModelService(tokens: ['Enak banget matcha-nya!']);
+    final container = ProviderContainer(
+      overrides: [
+        objectBoxServiceProvider.overrideWithValue(db),
+        modelServiceProvider.overrideWith(() => model),
+        memoryExtractorProvider.overrideWithValue(const _NoopMemoryExtractor()),
+        appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(modelServiceProvider.future);
+    await container.read(chatProvider.notifier).sendMessage('Aku lagi minum matcha nih');
+
+    expect(matcha.lastReferencedAt.isAfter(oldTime), isTrue);
+    expect(unrelated.lastReferencedAt, oldTime);
+  });
+
+  test('summarization meneruskan previousSummary agar konteks lama terjaga', () async {
+    final seed = <Message>[
+      for (var i = 0; i < PromptBuilder.summarizationInterval - 2; i++)
+        Message(
+          id: i + 1,
+          role: i.isEven ? MessageRole.user : MessageRole.assistant,
+          content: 'pesan $i',
+        ),
+    ];
+    final db = _FakeObjectBoxService(
+      messages: seed,
+      settings: AppSettings(
+        id: 1,
+        isAgeVerified: true,
+        isOnboardingDone: true,
+        isPersonaSetup: true,
+        conversationSummary: 'Ringkasan lama sebelumnya.',
+      ),
+    );
+    final model = _FakeModelService(tokens: ['Balasan baru']);
+    final container = ProviderContainer(
+      overrides: [
+        objectBoxServiceProvider.overrideWithValue(db),
+        modelServiceProvider.overrideWith(() => model),
+        memoryExtractorProvider.overrideWithValue(const _NoopMemoryExtractor()),
+        appStringsProvider.overrideWith((ref) => const IndonesianStrings()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(modelServiceProvider.future);
+    await container.read(chatProvider.notifier).sendMessage('Lanjut cerita');
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+
+    expect(model.summaryCalls, 1);
+    expect(model.lastSummaryPrompt, contains('Ringkasan lama sebelumnya.'));
   });
 }

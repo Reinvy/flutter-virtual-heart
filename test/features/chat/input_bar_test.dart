@@ -1,4 +1,5 @@
 // Widget test — InputBar (FR-05, FR-06)
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,5 +144,49 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Mentranskrip audio...'), findsOneWidget);
+  });
+
+  testWidgets('saat isListening tampilkan HUD rekam langsung dengan timer & tombol Batal', (
+    tester,
+  ) async {
+    var cancelled = 0;
+    final strings = const IndonesianStrings();
+    await tester.pumpWidget(
+      wrap(
+        InputBar(
+          onSend: (_) {},
+          onMicTap: () {},
+          isListening: true,
+          onCancelRecording: () => cancelled++,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('voice-recording-hud')), findsOneWidget);
+    expect(find.text(strings.chatRecordingLabel), findsOneWidget);
+    expect(find.text('00:00'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('00:02'), findsOneWidget);
+
+    await tester.tap(find.text(strings.chatRecordingCancel));
+    await tester.pump();
+    expect(cancelled, 1);
+  });
+
+  testWidgets('shortcut Ctrl+Enter mengirim pesan pada desktop', (tester) async {
+    String? sent;
+    await tester.pumpWidget(wrap(InputBar(onSend: (t) => sent = t)));
+
+    await tester.enterText(find.byType(TextField), 'Kirim cepat');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(sent, 'Kirim cepat');
   });
 }

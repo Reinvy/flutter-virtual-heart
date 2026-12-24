@@ -113,4 +113,36 @@ void main() {
 
     expect(find.byIcon(Icons.volume_up_outlined), findsOneWidget);
   });
+
+  testWidgets('bubble menampilkan badge suara, badge keamanan, dan tidak memakai IntrinsicHeight', (
+    tester,
+  ) async {
+    final strings = const IndonesianStrings();
+    final voiceMsg = Message(
+      role: MessageRole.user,
+      content: 'Halo lewat dikte',
+      isVoice: true,
+    );
+    final safetyMsg = Message(
+      role: MessageRole.assistant,
+      content: strings.safetyPersonaBreak,
+      isBlocked: true,
+    );
+
+    await tester.pumpWidget(
+      wrap(
+        Column(
+          children: [
+            ChatBubble(message: voiceMsg),
+            ChatBubble(message: safetyMsg),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(strings.chatVoiceBadge), findsOneWidget);
+    expect(find.text(strings.chatSafetyNoticeBadge), findsOneWidget);
+    expect(find.byType(IntrinsicHeight), findsNothing);
+  });
 }

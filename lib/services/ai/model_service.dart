@@ -952,10 +952,14 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
   /// Pada mode Cloud: menghormati `profile.enableBackgroundTasks` (jika `false`,
   /// mengembalikan string kosong tanpa panggilan API) dan memakai
   /// `profile.backgroundModelId` bila disetel.
-  Future<String> generateBackgroundResponse(String prompt) async {
+  Future<String> generateBackgroundResponse(
+    String prompt, {
+    bool Function()? isCancelled,
+  }) async {
+    if (isCancelled?.call() == true) return '';
     final settings = ref.read(appSettingsProvider);
     if (settings.aiMode != AiMode.cloud) {
-      return generateResponse(prompt);
+      return generateResponse(prompt, isCancelled: isCancelled);
     }
 
     final profile = ref.read(activeCloudProfileProvider);
@@ -964,6 +968,7 @@ class ModelServiceNotifier extends AsyncNotifier<ModelStatus> {
     final apiKey = await ref
         .read(secretStoreProvider)
         .read(SecretKeys.forLlmProfile(profile.profileKey));
+    if (isCancelled?.call() == true) return '';
 
     try {
       final client = ref.read(genkitCloudClientProvider);

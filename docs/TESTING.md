@@ -56,11 +56,12 @@ diam-diam.
 | `test/services/genkit_cloud_client_test.dart` | `GenkitCloudClient` streaming SSE & unary, `CompatHttpClient` mid-stream cancel, header case-insensitive `fetchAvailableModels`, Cloud TTS/STT |
 | `test/services/notification_lifecycle_test.dart` | `NotificationNotifier.applySettings` (channel terlokalisasi, pesan pagi personal, izin ditolak), `handleCheckin`, `AppLifecycleObserver` (stop TTS/cancel STT pada background/inactive) |
 | `test/services/settings_service_test.dart` | `AppSettingsNotifier`: transaksi atomik `deleteAllConversations`/`resetPersonaData`, `resetAllData` (`knownKeys` BYOK + pertahankan model lokal) |
-| `test/features/chat/chat_bubble_test.dart` | kapsul user solid, editorial thread AI, timestamp, speaker, gambar disanitasi |
-| `test/features/chat/chat_flow_test.dart` | `InputBar` `isVoice`, `retryLastResponse`, `summaryMessageCount`, `cancelGeneration`, mode Cloud BYOK multi-turn & `enableBackgroundTasks=false` & HTTP 401 |
-| `test/features/chat/input_bar_test.dart` | hint, kirim, batas 2000 & `maxLength` dinamis Cloud, counter, tombol stop, indikator `isTranscribing` |
+| `test/features/chat/chat_bubble_test.dart` | kapsul user solid, editorial thread AI tanpa `IntrinsicHeight`, timestamp, badge suara & keamanan, speaker, gambar disanitasi |
+| `test/features/chat/chat_flow_test.dart` | `InputBar` `isVoice`, `retryLastResponse` (+ guard pesan terblokir), deflection `isBlocked=true`, `safeUtf16Prefix`/`safeUtf16Tail`, `deleteMessage`, stamping fakta cocok, `previousSummary`, `cancelGeneration`, mode Cloud BYOK & HTTP 401 |
+| `test/features/chat/chat_screen_test.dart` | quick starters, pemisah tanggal, long-press Salin/Ulangi/Hapus, Scroll-to-Bottom FAB, `_StreamingSlot`, dialog konfirmasi timpa draft |
+| `test/features/chat/input_bar_test.dart` | hint, kirim, batas 2000 & `maxLength` dinamis Cloud, counter, tombol stop, HUD rekam suara + timer + Batal, `isTranscribing`, shortcut `Ctrl+Enter` |
 | `test/features/hub/companion_hub_screen_test.dart` | sapaan waktu, intensitas mood `%`, shuffle starter kontekstual → input chat, snapshot Cloud/Lokal → `/model-download`, 480dp @ 2.0x no-overflow |
-| `test/features/memory/memory_screen_test.dart` | empty state, grouping kategori, pencarian |
+| `test/features/memory/memory_screen_test.dart` | empty state, badge kapasitas `N / 50`, filter chip kategori, pencarian instan, tambah/edit fakta, detail sheet, & swipe-hapus dengan Undo |
 | `test/features/model/cloud_provider_editor_test.dart` | searchable `_ModelPickerSheet`, validasi JSON header & Anthropic `thinkingBudget >= 1024`, `maxPromptChars >= 6000`, `syncActiveCloudProfile` |
 | `test/features/model/model_download_screen_test.dart` | tab Lokal/Cloud, badge RAM, HF token toggle & gated prompt, banner `switchToLocalMode`, kartu model kustom, CTA Lanjut ke Beranda |
 | `test/features/model/model_error_text_test.dart` | setiap `ModelErrorKind` (termasuk `timeout`/`invalidConfig`) punya pesan ID/EN |

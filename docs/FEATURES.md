@@ -86,16 +86,23 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - Batas input dinamis: 2000 karakter pada mode Lokal, atau hingga 64.000 karakter (default 12.000)
   mengikuti `AiProviderProfile.maxInputChars` pada mode Cloud BYOK (counter muncul pada 90%
   batas); pesan user dipersist setelah gate keamanan dan langsung tampil.
-- Token AI muncul bertahap (bubble streaming, lokal maupun cloud multi-turn via Genkit),
-  `TypingIndicator` sebelum token pertama.
+- Token AI muncul bertahap melalui `_StreamingSlot` terisolasi (throttle 40 ms & holdback 64 char
+  aman surrogate pair UTF-16), `TypingIndicator` ber-`liveRegion` sebelum token pertama.
 - Tombol stop menggantikan tombol kirim selama generasi (membatalkan inferensi lokal maupun stream
-  HTTP cloud); jawaban parsial disimpan dan banner "Jawaban terhenti" muncul. Kegagalan generasi
-  menampilkan error terlokalisasi (`authError`, `rateLimited`, `timeout`, `invalidConfig`,
-  `contextLimit`, `generationFailed`) + Coba Lagi.
+  HTTP cloud); jawaban parsial divalidasi safety terlebih dulu sebelum disimpan dan banner
+  "Jawaban terhenti" dengan aksi Coba Lagi muncul. Kegagalan generasi menampilkan error
+  terlokalisasi (`authError`, `rateLimited`, `timeout`, `invalidConfig`, `contextLimit`,
+  `generationFailed`) + Coba Lagi.
+- Dilengkapi pemisah tanggal (`DateFormatter.isSameDay`), tombol gulir ke bawah (FAB), menu
+  tekan-lama pesan (**Salin**, **Ulangi jawaban**, **Hapus**), quick starters di empty state,
+  dialog konfirmasi saat draft baru akan menimpa teks yang sedang diketik, serta shortcut desktop
+  `Ctrl+Enter` / `Cmd+Enter`.
 - Riwayat lengkap dipersist di ObjectBox, diurutkan `(timestamp, id)`, dimuat ulang saat app
   dibuka, dan langsung menggulir ke pesan terbaru; auto-scroll hanya saat pengguna berada di
-  bawah. Teks bubble bisa diseleksi.
-- Markdown dari model tidak pernah memuat gambar jaringan (privacy).
+  bawah (dipaksa saat pengguna mengirim pesan). Teks bubble bisa diseleksi; badge suara (`isVoice`)
+  dan pemberitahuan keamanan (`isBlocked`) ditampilkan ringkas.
+- Markdown dari model tidak pernah memuat gambar jaringan (privacy) dan tap tautan menyalin URL
+  ke clipboard tanpa membuka browser diam-diam.
 - Ref: `lib/features/chat/chat_screen.dart`, `lib/features/chat/chat_controller.dart`,
   `lib/services/ai/model_service.dart`.
 
@@ -104,12 +111,16 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - Lima backend independen (terpisah dari TTS): sistem (`speech_to_text`), on-device (Moonshine,
   rekam WAV 16 kHz mono), **ElevenLabs Scribe**, **OpenAI-compatible / Groq Whisper**, dan
   **Google Gemini** multimodal audio (lihat FR-30).
-- Transkrip masuk ke input untuk diedit, lalu terkirim dengan `Message.isVoice = true`. Saat
-  transkripsi cloud berlangsung, `InputBar` menampilkan indikator `isTranscribing`.
+- Transkrip masuk ke input untuk diedit (tetap menjaga `Message.isVoice = true` selama teks tidak
+  dikosongkan), lalu terkirim dengan `Message.isVoice = true`. Selama perekaman berlangsung,
+  `InputBar` menampilkan **HUD rekam langsung** (indikator aktif, timer `mm:ss`, tombol Batal) dan
+  tersinkron ke `SttService.listeningChanges`; saat transkripsi berlangsung tampil `isTranscribing`.
 - Izin mikrofon diminta saat dipakai; penolakan → SnackBar `chatMicPermission` dengan aksi
-  "Buka Pengaturan". Transkrip disisipkan di posisi kursor, bukan menimpa teks yang ada.
-- TTS dihentikan sebelum mikrofon aktif; sesi ganda ditolak (`busy`).
-- ⚠️ `Partial`: tidak ada visualisasi waveform selama perekaman.
+  "Buka Pengaturan". Error Cloud STT (`ModelException`) dipetakan ke pesan spesifik. Transkrip
+  disisipkan di posisi kursor dengan spasi aman & menghormati batas karakter, bukan menimpa teks.
+- TTS dihentikan sebelum mikrofon aktif; sesi ganda ditolak (`busy`); mengirim pesan otomatis
+  membatalkan rekaman aktif.
+- ⚠️ `Partial`: tidak ada visualisasi waveform selama perekaman (digantikan HUD timer langsung).
 - Edge case: rekaman tanpa akhir → `stopListening` mengembalikan string kosong; WAV tanpa chunk
   `data` ditolak parser (`FormatException`); file WAV sementara selalu dihapus di `finally`.
 - Ref: `lib/services/stt_service.dart`, `lib/core/utils/wav_pcm.dart`,
@@ -164,25 +175,31 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 
 ### FR-11 — Memory Extraction — `Implemented`
 
-- Setiap jawaban AI memicu ekstraksi fakta `FACT: category | key | value` (best-effort).
+- Setiap jawaban AI memicu ekstraksi fakta `FACT: category | key | value` (best-effort) dalam
+  transaksi tulis ObjectBox atomik.
 - Fakta digabung berdasarkan `key` (case-insensitive): nilai/kategori/sumber diperbarui, bukan
   duplikat. `sourceSnippet` menyimpan pesan user pemicu.
-- `lastReferencedAt` hanya diperbarui untuk fakta yang dipakai menyusun prompt, setelah generasi
-  sukses. Maksimum 12 fakta per prompt, 50 fakta tersimpan (tertua dihapus), panjang field dibatasi.
+- Pemilihan fakta memakai relevansi kata kunci (`selectMemoryFacts(queryText:)`); `lastReferencedAt`
+  hanya diperbarui untuk fakta yang benar-benar cocok (`findMatchedFacts`) dan masih ada di DB,
+  setelah generasi sukses. Maksimum 12 fakta per prompt (lokal), 50 fakta tersimpan (tertua
+  dihapus), panjang field dibatasi.
 - Kategori: personal, event, preference, date.
 - Edge case: model mengembalikan format salah → tidak ada fakta baru, chat tidak gagal.
 - Ref: `lib/services/ai/memory_extractor.dart`, `lib/features/chat/chat_controller.dart`.
 
 ### FR-12 — Memory Screen — `Implemented`
 
-- Daftar fakta per kategori, pencarian key/value, hapus satu fakta, reset semua fakta.
+- Daftar fakta per kategori dengan badge kapasitas (`N / 50`), chip filter kategori (`Semua` +
+  4 kategori), pencarian instan key/value, tambah & edit fakta manual (`_FactEditorSheet`),
+  detail fakta (`_FactDetailSheet` dengan sumber kutipan & tanggal), hapus geser dengan
+  SnackBar **Urungkan (Undo)**, hapus satu fakta dengan konfirmasi, serta reset semua fakta.
 - Ref: `lib/features/memory/memory_screen.dart`, `lib/features/memory/memory_controller.dart`.
 
 ### FR-13 — Conversation Summarization — `Implemented`
 
-- Saat pesan tak-terblokir bertambah ≥ 30 sejak `summaryMessageCount`, ringkasan 3–5 kalimat
-  dibuat (maks. 60 pesan terakhir, prompt berbatas karakter) dan disimpan bersama
-  `summaryMessageCount` baru.
+- Saat pesan tak-terblokir bertambah ≥ 30 sejak `summaryMessageCount`, ringkasan bergulir 3–5
+  kalimat dibuat dengan menggabungkan `previousSummary` (maks. 60 pesan terakhir, prompt berbatas
+  karakter) dan disimpan bersama `summaryMessageCount` baru.
 - Ringkasan (maks. 500 karakter) diinjeksikan ke system prompt sebagai `[CONTEXT SUMMARY]`.
 - Hapus semua percakapan, reset persona, dan reset total menghapus ringkasan + counternya.
 - Ref: `lib/services/ai/prompt_builder.dart`, `lib/services/settings/settings_service.dart`.
@@ -190,11 +207,12 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 ### FR-14 — Content Safety — `Implemented`
 
 - Gate input berjalan **sebelum** pesan dipersist; gate output berjalan selama streaming
-  (holdback 64 karakter) dan sekali lagi di akhir. Kategori: explicit sexual, self-harm,
-  professional advice, hate speech, violence instruction, persona break.
-- Pesan terblokir ditandai `Message.isBlocked` dan tidak pernah masuk prompt, ringkasan, memori,
-  atau mood. Konten terblokir diganti deflection `AppStrings` yang terlokalisasi; tidak ada pesan
-  error teknis ke UI.
+  (holdback 64 karakter aman surrogate UTF-16) dan sekali lagi di akhir maupun pada output parsial
+  saat error. Kategori: explicit sexual, self-harm, professional advice, hate speech, violence
+  instruction, persona break.
+- Pesan terblokir (baik pesan user maupun deflection asisten) ditandai `Message.isBlocked = true`
+  dan tidak pernah masuk prompt, ringkasan, memori, mood, auto-play TTS, atau diulang lewat retry.
+  Konten terblokir diganti deflection `AppStrings` yang terlokalisasi; tidak ada error teknis ke UI.
 - Ref: `lib/services/ai/content_safety.dart`, `test/core/content_safety_test.dart`.
 
 ---

@@ -167,12 +167,17 @@ statis (`ResonanceMark`, `_BootHairline`, `_PulseSquare`, pulse mic).
 ## 8. Chat
 
 - **User**: kapsul solid kanan (`userBubbleBg` + border `userBubbleBorder`), sudut ekor 4dp, teks
-  `bubbleUserOn`, tap untuk toggle timestamp tabular.
-- **Assistant (Editorial Thread)**: blok kiri ber-rail vertikal 2px (`scheme.secondary`), baris
-  header (`personaAvatar(24)` + nama persona + `SpeakerButton` opsional), isi `GptMarkdown`
-  langsung di kanvas (gambar markdown disanitasi demi privasi).
-- **Input bar**: kontainer datar `radiusCard` 16 berborder 1px, tombol mic & kirim/stop `40×40`
-  `radiusSm` 8 dalam target sentuh 48×48. Batas 2000 karakter (counter muncul ≥ 1800).
+  `bubbleUserOn`, badge suara opsional (`isVoice`), tap untuk toggle timestamp tabular, long-press
+  untuk menu aksi (Salin / Hapus).
+- **Assistant (Editorial Thread)**: blok kiri ber-rail vertikal 2px via `Border.left` (tanpa
+  `IntrinsicHeight`), baris header (`personaAvatar(24)` + nama persona + badge keamanan opsional +
+  `SpeakerButton` dengan status `isLoading`), isi `GptMarkdown` langsung di kanvas (gambar
+  markdown disanitasi, tap tautan menyalin URL ke clipboard), long-press untuk Salin / Ulangi /
+  Hapus. Pemisah tanggal pill tampil antar hari berbeda + FAB gulir ke bawah saat jauh dari akhir.
+- **Input bar**: kontainer datar `radiusCard` 16 berborder 1px (1.5px `primary` saat merekam),
+  HUD perekaman suara langsung (titik merah + timer `mm:ss` + tombol Batal), tombol mic &
+  kirim/stop `InkWell` `40×40` `radiusSm` 8 dalam target sentuh 48×48, serta shortcut desktop
+  `Ctrl/Cmd+Enter`. Batas dinamis (2000 lokal / hingga 64.000 Cloud; counter muncul ≥ 90%).
 
 ## 9. Persona
 

@@ -220,10 +220,12 @@ Penggabungan ada di fungsi murni `mergeFacts` (`services/ai/memory_fact_merger.d
 - fakta tertua (`lastReferencedAt`, lalu `createdAt`) dihapus saat melewati batas (termasuk
   dikeluarkan dari `upserts` agar `deleteIds` dan `upserts` selalu disjoint).
 
-`lastReferencedAt` juga diperbarui untuk fakta yang **benar-benar dipakai** di prompt setelah
-generasi sukses. Post-process berjalan serial (`_postProcessQueue`), memeriksa
-`_cancelRequested` dan `ref.mounted` sebelum setiap langkah, dan tidak dijalankan untuk
-deflection keamanan atau jawaban yang dihentikan pengguna.
+`lastReferencedAt` hanya diperbarui untuk fakta yang **cocok dengan pesan user** (`findMatchedFacts`)
+dan masih ada di DB setelah generasi sukses, lalu menyegarkan `memoryFactsProvider`. Penggabungan
+fakta hasil ekstraksi berjalan dalam transaksi tulis ObjectBox atomik. Post-process berjalan serial
+(`_postProcessQueue`), meneruskan `isCancelled` ke `generateBackgroundResponse` serta
+`previousSummary` ke `buildSummarizationPrompt`, dan tidak dijalankan untuk deflection keamanan
+atau jawaban yang dihentikan pengguna.
 
 ## 7. Content safety (`services/ai/content_safety.dart`)
 
@@ -231,8 +233,9 @@ Dua gate (regex `dotAll: true`, case-insensitive ID+EN):
 
 - `filterInput(text)` — **sebelum** pesan dipersist; menghindari false positive umum seperti
   `kirim foto kucing`, `cara merakit PC`, dan penyebutan hewan peliharaan.
-- `validateOutput(text)` — selama streaming (holdback 64 karakter pada jendela ekor 256 karakter)
-  dan sekali lagi secara penuh di akhir; mencakup simetri `explicitSexual`, variasi ID/EN
+- `validateOutput(text)` — selama streaming (holdback 64 karakter aman surrogate pair UTF-16 pada
+  jendela ekor 256 karakter dengan throttle 40 ms), pada output parsial saat kegagalan jaringan/
+  engine, dan sekali lagi secara penuh di akhir; mencakup simetri `explicitSexual`, variasi ID/EN
   `personaBreak` (`aku adalah AI`, `I'm an AI`, `model bahasa`), `selfHarm`, `hateSpeech`,
   `professionalAdvice` preskriptif, dan `violenceInstruction`.
 Kategori: `explicitSexual`, `selfHarm`, `professionalAdvice`, `hateSpeech`,
@@ -241,9 +244,9 @@ Kategori: `explicitSexual`, `selfHarm`, `professionalAdvice`, `hateSpeech`,
 `violence`, `personaBreak`); `ChatNotifier` memetakannya ke `AppStrings`, jadi tidak ada copy
 Inggris hardcode di service.
 
-Pesan yang diblokir disimpan dengan `Message.isBlocked = true` agar pengguna tetap melihat apa
-yang dikirim, tetapi baris itu tidak pernah masuk prompt, ringkasan, ekstraksi memori, atau
-skoring mood.
+Pesan yang diblokir (baik input user maupun deflection asisten) disimpan dengan
+`Message.isBlocked = true` agar pengguna tetap melihat respons di thread, tetapi baris itu tidak
+pernah masuk prompt, ringkasan, ekstraksi memori, skoring mood, auto-play TTS, maupun retry.
 
 ## 8. Mood (`services/mood_service.dart`)
 
