@@ -10,30 +10,60 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../core/design/tokens/app_sizes.dart';
 import '../../../core/design/tokens/text_styles.dart';
 import '../../../core/l10n/app_strings.dart';
-import '../../../models/app_settings.dart';
 import '../../../services/ai/ai_provider_controller.dart';
 import '../../../services/ai/speech_model_catalog.dart';
+import '../../../services/settings/settings_service.dart';
 import '../../../services/stt_service.dart';
 import '../../../services/tts_service.dart';
-import 'package:virtual_heart/services/settings/settings_service.dart';
 import 'cloud_speech_sheet.dart';
 import 'settings_permission_row.dart';
 import 'settings_row.dart';
 import 'settings_section.dart';
 
 class VoiceSection extends ConsumerWidget {
-  final AppSettings settings;
-  const VoiceSection({super.key, required this.settings});
+  const VoiceSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
-    final showLocalTts = settings.ttsBackend == 'gemma';
-    final showLocalStt = settings.sttBackend == 'gemma';
+    final ttsEnabled = ref.watch(
+      appSettingsProvider.select((s) => s.ttsEnabled),
+    );
+    final ttsAutoPlay = ref.watch(
+      appSettingsProvider.select((s) => s.ttsAutoPlay),
+    );
+    final ttsBackend = ref.watch(
+      appSettingsProvider.select((s) => s.ttsBackend),
+    );
+    final sttBackend = ref.watch(
+      appSettingsProvider.select((s) => s.sttBackend),
+    );
+    final ttsModel = ref.watch(appSettingsProvider.select((s) => s.ttsModel));
+    final sttModel = ref.watch(appSettingsProvider.select((s) => s.sttModel));
+
+    final showLocalTts = ttsBackend == 'gemma';
+    final showLocalStt = sttBackend == 'gemma';
     final cloudProviders = <String>{
-      if (TtsService.isCloudBackend(settings.ttsBackend)) settings.ttsBackend,
-      if (SttService.isCloudBackend(settings.sttBackend)) settings.sttBackend,
+      if (TtsService.isCloudBackend(ttsBackend)) ttsBackend,
+      if (SttService.isCloudBackend(sttBackend)) sttBackend,
     };
+
+    void toggleTts(bool value) {
+      unawaited(HapticFeedback.selectionClick());
+      if (!value) unawaited(ref.read(ttsServiceProvider).stop());
+      final current = ref.read(appSettingsProvider);
+      ref
+          .read(appSettingsProvider.notifier)
+          .save(current.copyWith(ttsEnabled: value));
+    }
+
+    void toggleAutoPlay(bool value) {
+      unawaited(HapticFeedback.selectionClick());
+      final current = ref.read(appSettingsProvider);
+      ref
+          .read(appSettingsProvider.notifier)
+          .save(current.copyWith(ttsAutoPlay: value));
+    }
 
     return SettingsSection(
       title: strings.settingsVoice,
@@ -43,60 +73,52 @@ class VoiceSection extends ConsumerWidget {
           icon: Icons.volume_up_rounded,
           title: strings.settingsTtsEnable,
           subtitle: strings.settingsTtsEnableDesc,
-          trailing: Switch.adaptive(
-            value: settings.ttsEnabled,
-            onChanged: (v) {
-              HapticFeedback.selectionClick();
-              if (!v) unawaited(TtsService().stop());
-              ref
-                  .read(appSettingsProvider.notifier)
-                  .save(settings.copyWith(ttsEnabled: v));
-            },
-          ),
+          hasInteractiveTrailing: true,
+          onTap: () => toggleTts(!ttsEnabled),
+          trailing: Switch.adaptive(value: ttsEnabled, onChanged: toggleTts),
         ),
-        if (settings.ttsEnabled)
+        if (ttsEnabled)
           SettingsRow(
             icon: Icons.play_circle_outline_rounded,
             title: strings.settingsTtsAutoPlay,
             subtitle: strings.settingsTtsAutoPlayDesc,
+            hasInteractiveTrailing: true,
+            onTap: () => toggleAutoPlay(!ttsAutoPlay),
             trailing: Switch.adaptive(
-              value: settings.ttsAutoPlay,
-              onChanged: (v) {
-                HapticFeedback.selectionClick();
-                ref
-                    .read(appSettingsProvider.notifier)
-                    .save(settings.copyWith(ttsAutoPlay: v));
-              },
+              value: ttsAutoPlay,
+              onChanged: toggleAutoPlay,
             ),
           ),
         _BackendChipPicker(
           label: strings.settingsTtsBackendLabel,
-          selected: settings.ttsBackend,
-          note: _backendNote(settings.ttsBackend, strings),
+          selected: ttsBackend,
+          note: _backendNote(ttsBackend, strings),
           onSelect: (backend) {
-            HapticFeedback.selectionClick();
-            unawaited(TtsService().stop());
+            unawaited(HapticFeedback.selectionClick());
+            unawaited(ref.read(ttsServiceProvider).stop());
+            final current = ref.read(appSettingsProvider);
             ref
                 .read(appSettingsProvider.notifier)
-                .save(settings.copyWith(ttsBackend: backend));
+                .save(current.copyWith(ttsBackend: backend));
           },
         ),
         _BackendChipPicker(
           label: strings.settingsSttBackendLabel,
-          selected: settings.sttBackend,
-          note: _backendNote(settings.sttBackend, strings),
+          selected: sttBackend,
+          note: _backendNote(sttBackend, strings),
           onSelect: (backend) {
-            HapticFeedback.selectionClick();
-            unawaited(SttService().cancel());
+            unawaited(HapticFeedback.selectionClick());
+            unawaited(ref.read(sttServiceProvider).cancel());
+            final current = ref.read(appSettingsProvider);
             ref
                 .read(appSettingsProvider.notifier)
-                .save(settings.copyWith(sttBackend: backend));
+                .save(current.copyWith(sttBackend: backend));
           },
         ),
         for (final provider in cloudProviders)
           _CloudSpeechConfigRow(provider: provider),
-        if (showLocalTts) ..._localTtsChildren(context, ref, settings, strings),
-        if (showLocalStt) ..._localSttChildren(context, ref, settings, strings),
+        if (showLocalTts) ..._localTtsChildren(context, ref, ttsModel, strings),
+        if (showLocalStt) ..._localSttChildren(context, ref, sttModel, strings),
         _MicPermissionTile(strings: strings),
       ],
     );
@@ -221,30 +243,32 @@ Widget _speechGroupHeader(BuildContext context, String label) {
 List<Widget> _localTtsChildren(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings,
+  String selectedModel,
   AppStrings strings,
 ) {
+  final tts = ref.read(ttsServiceProvider);
   return [
     _speechGroupHeader(context, strings.settingsVoiceTtsModel),
     ...kTtsModelOptions.map(
       (opt) => _SpeechModelTile(
         icon: Icons.record_voice_over_rounded,
         option: opt,
-        selected: settings.ttsModel == opt.id,
-        isActive:
-            settings.ttsModel == opt.id && TtsService().isModelActive(opt.id),
+        selected: selectedModel == opt.id,
+        isActive: selectedModel == opt.id && tts.isModelActive(opt.id),
         onSelect: () {
-          HapticFeedback.selectionClick();
-          unawaited(TtsService().stop());
+          unawaited(HapticFeedback.selectionClick());
+          unawaited(tts.stop());
+          final current = ref.read(appSettingsProvider);
           ref
               .read(appSettingsProvider.notifier)
-              .save(settings.copyWith(ttsModel: opt.id));
+              .save(current.copyWith(ttsModel: opt.id));
         },
-        onDownload: (onProgress) => TtsService().ensureReady(
+        onDownload: (onProgress) => tts.ensureReady(
           backend: 'gemma',
           model: opt.id,
           onProgress: onProgress,
         ),
+        onCancelDownload: tts.cancelDownload,
       ),
     ),
   ];
@@ -253,36 +277,51 @@ List<Widget> _localTtsChildren(
 List<Widget> _localSttChildren(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings,
+  String selectedModel,
   AppStrings strings,
 ) {
+  final stt = ref.read(sttServiceProvider);
+  final scheme = Theme.of(context).colorScheme;
   return [
     _speechGroupHeader(context, strings.settingsVoiceSttModel),
     ...kSttModelOptions.map(
       (opt) => _SpeechModelTile(
         icon: Icons.mic_none_rounded,
         option: opt,
-        selected: settings.sttModel == opt.id,
-        isActive:
-            settings.sttModel == opt.id && SttService().isModelActive(opt.id),
+        selected: selectedModel == opt.id,
+        isActive: selectedModel == opt.id && stt.isModelActive(opt.id),
         onSelect: () {
-          HapticFeedback.selectionClick();
-          unawaited(SttService().cancel());
+          unawaited(HapticFeedback.selectionClick());
+          unawaited(stt.cancel());
+          final current = ref.read(appSettingsProvider);
           ref
               .read(appSettingsProvider.notifier)
-              .save(settings.copyWith(sttModel: opt.id));
+              .save(current.copyWith(sttModel: opt.id));
         },
-        onDownload: (onProgress) => SttService().prepareModel(
+        onDownload: (onProgress) => stt.prepareModel(
           backend: 'gemma',
           model: opt.id,
           onProgress: onProgress,
         ),
+        onCancelDownload: stt.cancelDownload,
+      ),
+    ),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSizes.spaceMd,
+        0,
+        AppSizes.spaceMd,
+        AppSizes.spaceSm,
+      ),
+      child: Text(
+        strings.speechMoonshineNote,
+        style: AppTextStyles.caption(color: scheme.onSurfaceVariant),
       ),
     ),
   ];
 }
 
-/// Baris satu opsi model speech: nama, ukuran, status, tombol unduh.
+/// Baris satu opsi model speech: nama, ukuran, status, tombol unduh/batal.
 class _SpeechModelTile extends ConsumerStatefulWidget {
   const _SpeechModelTile({
     required this.icon,
@@ -291,6 +330,7 @@ class _SpeechModelTile extends ConsumerStatefulWidget {
     required this.isActive,
     required this.onSelect,
     required this.onDownload,
+    required this.onCancelDownload,
   });
 
   final IconData icon;
@@ -301,6 +341,7 @@ class _SpeechModelTile extends ConsumerStatefulWidget {
   final bool isActive;
   final VoidCallback onSelect;
   final Future<bool> Function(void Function(int percent) onProgress) onDownload;
+  final VoidCallback onCancelDownload;
 
   @override
   ConsumerState<_SpeechModelTile> createState() => _SpeechModelTileState();
@@ -308,56 +349,92 @@ class _SpeechModelTile extends ConsumerStatefulWidget {
 
 class _SpeechModelTileState extends ConsumerState<_SpeechModelTile> {
   bool _downloading = false;
+  bool _cancelled = false;
   int _progress = 0;
   bool _installedThisSession = false;
 
   Future<void> _download() async {
+    if (_downloading) return;
     setState(() {
       _downloading = true;
+      _cancelled = false;
       _progress = 0;
     });
     final ok = await widget.onDownload((p) {
-      if (mounted) setState(() => _progress = p);
+      if (mounted) setState(() => _progress = p.clamp(0, 100));
     });
     if (!mounted) return;
+    final wasCancelled = _cancelled;
     setState(() {
       _downloading = false;
-      _installedThisSession = ok;
+      if (ok) _installedThisSession = true;
     });
-    if (!ok) {
+    if (!ok && !wasCancelled) {
       final strings = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            widget.option.isTts
-                ? strings.chatTtsUnavailable
-                : strings.chatSttUnavailable,
-          ),
+          content: Text(strings.speechDownloadFailed),
           duration: const Duration(seconds: 3),
         ),
       );
     }
   }
 
+  void _cancel() {
+    if (!_downloading) return;
+    _cancelled = true;
+    widget.onCancelDownload();
+    if (mounted) {
+      setState(() => _downloading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(appStringsProvider);
+    final scheme = Theme.of(context).colorScheme;
     final installed = widget.isActive || _installedThisSession;
+
     return SettingsRow(
       icon: widget.icon,
       title: widget.option.name,
       subtitle:
           '${strings.speechModelDescription(widget.option.id)} • ${widget.option.sizeLabel}',
       selected: widget.selected,
+      hasInteractiveTrailing: true,
       onTap: widget.onSelect,
       trailing: _downloading
-          ? SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                value: _progress / 100,
-                strokeWidth: 2,
-              ),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    value: _progress > 0 ? _progress / 100 : null,
+                    strokeWidth: 2,
+                  ),
+                ),
+                if (_progress > 0) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '$_progress%',
+                    style: AppTextStyles.timestamp(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 4),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: _cancel,
+                  child: Text(strings.speechDownloadCancel),
+                ),
+              ],
             )
           : TextButton(
               onPressed: installed ? null : _download,
@@ -384,12 +461,13 @@ class _MicPermissionTile extends ConsumerStatefulWidget {
 class _MicPermissionTileState extends ConsumerState<_MicPermissionTile>
     with WidgetsBindingObserver {
   PermissionStatus? _status;
+  bool _hasRequestedOnce = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    unawaited(_load());
   }
 
   @override
@@ -400,7 +478,7 @@ class _MicPermissionTileState extends ConsumerState<_MicPermissionTile>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -413,6 +491,7 @@ class _MicPermissionTileState extends ConsumerState<_MicPermissionTile>
   }
 
   Future<void> _request() async {
+    _hasRequestedOnce = true;
     try {
       await Permission.microphone.request();
     } catch (_) {}
@@ -437,13 +516,16 @@ class _MicPermissionTileState extends ConsumerState<_MicPermissionTile>
       );
     }
 
-    if (status == PermissionStatus.denied ||
+    final permanentlyBlocked =
         status == PermissionStatus.permanentlyDenied ||
-        status == PermissionStatus.restricted) {
+        status == PermissionStatus.restricted ||
+        (status == PermissionStatus.denied && _hasRequestedOnce);
+
+    if (permanentlyBlocked) {
       return SettingsPermissionRow(
         icon: Icons.mic_off_rounded,
         title: widget.strings.settingsMicPermissionDenied,
-        subtitle: widget.strings.settingsMicPermissionOpenSettings,
+        subtitle: '',
         state: SettingsPermissionState.denied,
         actionLabel: widget.strings.settingsMicPermissionOpenSettings,
         onAction: _openSettings,

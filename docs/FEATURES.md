@@ -136,9 +136,9 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 - Bahasa TTS mengikuti `AppSettings.language` (`id-ID`/`en-US`) dan diteruskan ke engine.
 - Utterance baru membatalkan yang lama (termasuk membatalkan HTTP request Cloud TTS & membersihkan
   file audio sementara).
-- ⚠️ `Partial`: pemilihan suara masih global (belum per persona, KI-05), dan selesai playback
-  on-device PCM (`gemma`) masih diperkirakan via timer (KI-08); Cloud TTS sudah memakai callback
-  akurat `AudioPlayer.onPlayerComplete`.
+- ⚠️ `Partial`: pemilihan suara masih global (belum per persona, KI-05). Baik on-device PCM
+  (`FlutterPcmSound.setFeedCallback`, KI-08 selesai) maupun Cloud TTS (`AudioPlayer.onPlayerComplete`)
+  sudah memakai callback selesai playback yang akurat.
 - Edge case: model/key belum tersedia → SnackBar terlokalisasi, chat tetap jalan; meninggalkan
   layar chat menghentikan audio.
 - Ref: `lib/services/tts_service.dart`, `lib/features/chat/widgets/chat_bubble.dart`.
@@ -249,33 +249,40 @@ Format rujukan: path relatif terhadap root repo. ID FR unik dan dipakai lintas d
 
 ### FR-18 — Settings — `Implemented`
 
-- Section: Persona (ringkasan + edit + reset), Tampilan (mode kecerahan light/dark/system +
-  4 preset gaya tema Editorial/Romantic/Classic/Botanical), Bahasa (ID/EN/mixed), **Model AI**
-  (badge Lokal / Cloud BYOK, profil/model aktif, akses cepat **Parameter Cloud**, tombol Ganti
-  Model), **Suara** (TTS on/off, auto-play, pilihan backend TTS dan STT terpisah, konfigurasi
-  provider Cloud Speech, model lokal), Notifikasi (morning message, jam, check-in + interval,
-  izin), Data & Privasi.
-- Izin ditampilkan apa adanya: tile izin tidak memunculkan dialog saat layar dibuka, dan sakelar
-  notifikasi menolak aktif tanpa izin OS (SnackBar panduan).
+- Section independen (masing-masing memakai `.select` granular): Persona (ringkasan + edit + reset
+  dengan guard sibuk), Tampilan (mode kecerahan light/dark/system + 4 preset gaya tema Editorial/
+  Romantic/Classic/Botanical dengan `InkWell` dan tinggi kartu seragam), Bahasa (ID/EN/mixed +
+  catatan mode campuran), **Model AI** (badge Lokal / Cloud BYOK + status live engine, akses cepat
+  **Parameter Cloud**, tombol Ganti Model), **Suara** (TTS on/off, auto-play, pilihan backend TTS
+  dan STT terpisah, konfigurasi provider Cloud Speech dengan draft toggle reuse key & hapus key
+  tersimpan, unduh/batal model lokal + catatan Moonshine), Notifikasi (morning message, format jam
+  12/24h, check-in + dialog interval bercentang + rollback otomatis bila `applySettings` gagal),
+  Data & Privasi.
+- Izin ditampilkan apa adanya via `SettingsPermissionRow` adaptif (menumpuk tombol aksi pada lebar
+  320 dp / skala teks 2.0x): tile izin membedakan status belum diminta vs ditolak permanen, dan
+  sakelar notifikasi menolak aktif tanpa izin OS (rollback + SnackBar panduan).
 - Section dan bottom sheet memakai warna `ColorScheme` (kontras AA di light & dark) dan tidak
-  overflow pada 320 dp.
+  overflow pada 320 dp × 1.0x maupun 2.0x.
 - Ref: `lib/features/settings/`.
 
 ### FR-19 — Data & Privasi — `Implemented`
 
 - Hapus semua percakapan (+ ringkasan + counter) dalam satu transaksi → `chatProvider` disegarkan.
 - Ekspor riwayat chat ke `.txt` lewat dialog simpan OS (`FilePicker.saveFile`) dengan header
-  terlokalisasi; API key BYOK tidak pernah masuk ekspor.
+  terlokalisasi & tag metadata suara/mood opsional; API key BYOK tidak pernah masuk ekspor.
 - Reset persona: persona, memori, mood, **percakapan**, ringkasan dihapus; kembali ke
   `/persona-setup`.
 - Reset semua data: persona, memori, mood, pesan, settings, **seluruh profil Cloud BYOK**,
   **konfigurasi Cloud Speech**, **seluruh API key terenkripsi di `SecretStore`**, token
-  HuggingFace, dan file ekspor dihapus; notifikasi dibatalkan; kembali ke `/age-gate`. File model
-  lokal + identitasnya dipertahankan (mode kembali ke Lokal).
-- Aksi destruktif menunggu generasi/unduhan berhenti dan memakai dialog konfirmasi terlokalisasi.
-- Kebijakan privasi hybrid bisa dibaca di aplikasi (`/privacy`) dari age gate maupun Settings.
+  HuggingFace, dan file ekspor dihapus; notifikasi dibatalkan; SnackBar konfirmasi tetap tampil
+  setelah navigasi kembali ke `/age-gate`. File model lokal + identitasnya dipertahankan (mode
+  kembali ke Lokal).
+- Aksi destruktif & ekspor memakai busy guard, menunggu generasi/unduhan berhenti, serta memakai
+  dialog konfirmasi terlokalisasi.
+- Kebijakan privasi hybrid disajikan dalam **5 kartu Atelier terstruktur** (`/privacy`) yang bisa
+  dibaca dari age gate maupun Settings.
 - Ref: `lib/features/settings/widgets/data_privacy_section.dart`,
-  `lib/features/settings/widgets/persona_section.dart`,
+  `lib/features/settings/privacy_screen.dart`,
   `lib/services/settings/settings_service.dart`, `lib/services/ai/secret_store.dart`.
 
 ### FR-20 — Bahasa (Indonesia / English / Mixed) — `Implemented`

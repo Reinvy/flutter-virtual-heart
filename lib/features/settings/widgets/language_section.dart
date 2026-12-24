@@ -1,26 +1,43 @@
-// Settings — Bahasa AI (FR-20).
+// Settings — Bahasa AI & UI (FR-20).
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design/tokens/app_sizes.dart';
 import '../../../core/design/tokens/text_styles.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../models/app_settings.dart';
+import '../../../services/settings/settings_service.dart';
 import '../../notifications/notification_controller.dart';
-import 'package:virtual_heart/services/settings/settings_service.dart';
 import 'settings_section.dart';
 
 class LanguageSection extends ConsumerWidget {
-  final AppSettings settings;
-  const LanguageSection({super.key, required this.settings});
+  const LanguageSection({super.key});
+
+  void _selectLanguage(WidgetRef ref, AppLanguage lang) {
+    final current = ref.read(appSettingsProvider);
+    if (current.language == lang) return;
+    unawaited(HapticFeedback.selectionClick());
+    final updated = current.copyWith(language: lang);
+    ref.read(appSettingsProvider.notifier).save(updated);
+    unawaited(
+      ref.read(notificationProvider.notifier).applySettings(updated),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
+    final selected = ref.watch(appSettingsProvider.select((s) => s.language));
     final scheme = Theme.of(context).colorScheme;
+
+    final options = <(AppLanguage, String)>[
+      (AppLanguage.indonesian, strings.settingsLanguageIndonesian),
+      (AppLanguage.english, strings.settingsLanguageEnglish),
+      (AppLanguage.mixed, strings.settingsLanguageMixed),
+    ];
 
     return SettingsSection(
       title: strings.settingsLanguage,
@@ -36,36 +53,27 @@ class LanguageSection extends ConsumerWidget {
                 style: AppTextStyles.bodyMedium(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: AppSizes.spaceSm),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SegmentedButton<AppLanguage>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: AppLanguage.indonesian,
-                      label: Text(strings.settingsLanguageIndonesian),
+              Wrap(
+                spacing: AppSizes.spaceXs,
+                runSpacing: AppSizes.spaceXs,
+                children: [
+                  for (final (value, label) in options)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: selected == value,
+                      onSelected: (isSelected) {
+                        if (isSelected) _selectLanguage(ref, value);
+                      },
                     ),
-                    ButtonSegment(
-                      value: AppLanguage.english,
-                      label: Text(strings.settingsLanguageEnglish),
-                    ),
-                    ButtonSegment(
-                      value: AppLanguage.mixed,
-                      label: Text(strings.settingsLanguageMixed),
-                    ),
-                  ],
-                  selected: {settings.language},
-                  onSelectionChanged: (s) {
-                    if (s.isEmpty) return;
-                    HapticFeedback.selectionClick();
-                    final updated = settings.copyWith(language: s.first);
-                    ref.read(appSettingsProvider.notifier).save(updated);
-                    unawaited(
-                      ref.read(notificationProvider.notifier).applySettings(updated),
-                    );
-                  },
-                ),
+                ],
               ),
+              if (selected == AppLanguage.mixed) ...[
+                const SizedBox(height: AppSizes.spaceXs),
+                Text(
+                  strings.settingsLanguageMixedNote,
+                  style: AppTextStyles.caption(color: scheme.onSurfaceVariant),
+                ),
+              ],
             ],
           ),
         ),

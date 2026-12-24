@@ -70,8 +70,10 @@ diam-diam.
 | `test/features/onboarding/onboarding_screen_test.dart` | 3 halaman, header stabil di halaman 3, indikator langkah klik, reduced motion, & back antar halaman |
 | `test/features/onboarding/splash_screen_test.dart` | layar mungil 2.0x no-overflow, semantics loading, navigasi ke `/age-gate`, `/hub`, & `/model-download?auto=1` |
 | `test/features/persona/persona_flow_test.dart` | `PersonaNotifier.save()` deduplikasi atomik, `PersonaSetupScreen` validasi & avatar per gender, `PersonaEditSheet` `_hasChanges` hobi, `HobbyChip` 320dp @ 2.0x |
-| `test/features/settings/privacy_screen_test.dart` | judul/kebijakan hybrid/tombol kembali (ID + EN) |
-| `test/features/settings/section_overflow_test.dart` | Appearance/Language/Model (Lokal & Cloud BYOK)/Voice (ElevenLabs + OpenAI)/`CloudProviderEditorSheet`/`CloudSpeechConfigSheet` tidak overflow di 320 dp |
+| `test/features/settings/cloud_speech_sheet_test.dart` | `CloudSpeechConfigSheet`: draft toggle `reuseLlmKey` untuk Tes Suara, hapus key tersimpan, dedup suara akun ElevenLabs vs preset, label format OpenAI, tooltip eye, error simpan secret |
+| `test/features/settings/privacy_screen_test.dart` | judul, 5 kartu kebijakan privasi Atelier, dan tombol kembali (ID + EN) |
+| `test/features/settings/section_overflow_test.dart` | seluruh 7 section Settings (`320 dp` × `1.0x` & `2.0x`), tema Romantic/Dark, Model Cloud BYOK & Voice, `CloudProviderEditorSheet`, dan `CloudSpeechConfigSheet` |
+| `test/features/settings/settings_flow_test.dart` | rollback toggle notifikasi, dialog interval check-in bercentang + Batal, catatan bahasa Mixed, badge status live `ModelSection`, & `SettingsPermissionRow` adaptif di 320dp @ 2.0x |
 
 **Gap yang diketahui** (lihat `KNOWN_ISSUES.md`): inferensi lokal end-to-end (butuh file model),
 panggilan API live ke server pihak ketiga dengan key asli (Google/Anthropic/OpenAI/ElevenLabs),
@@ -103,7 +105,7 @@ Bug yang diperbaiki sebaiknya mendapat regression test (contoh: parser WAV, pers
 6. `flutter test` dengan `CI=true` + `OBJECTBOX_LIB_DIR=$GITHUB_WORKSPACE`
 7. `dart run tool/check_docs.dart`
 
-CI memakai Flutter 3.47.1 + JDK 17. Test ObjectBox **berjalan** di CI; bila library native hilang,
+CI memakai Flutter 3.50.1 + JDK 17. Test ObjectBox **berjalan** di CI; bila library native hilang,
 test gagal (bukan skip). `make check` menjalankan langkah yang sama secara lokal, termasuk
 `gen-check`.
 

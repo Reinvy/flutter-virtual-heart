@@ -160,8 +160,10 @@ statis (`ResonanceMark`, `_BootHairline`, `_PulseSquare`, pulse mic).
      profil), daftar pesan, `InputBar` hairline datar.
   3. **Memory** (`/memory` — `MemoryScreen`): tab-native header + badge jumlah + hapus semua,
      pencarian hairline, section per kategori.
-  4. **Settings** (`/settings` — `SettingsScreen`): tab-native header + 7 section; `AppearanceSection`
-     menyediakan mode kecerahan (Light/Dark/System) + grid 4 preset tema dengan swatch ganda.
+  4. **Settings** (`/settings` — `SettingsScreen`): tab-native header + 7 section dengan `.select`
+     granular, `SettingsPermissionRow` adaptif (menumpuk tombol aksi pada 320 dp / 2.0x),
+     `AppearanceSection` (mode kecerahan + grid 4 preset tema dengan tinggi baris seragam), serta
+     `PrivacyScreen` (`/privacy`) berbentuk **5 kartu Atelier terstruktur** di dalam `SelectionArea`.
 - **Persona setup/edit & Model & Privacy**: seluruhnya memakai kartu hairline datar tanpa shadow.
 
 ## 8. Chat

@@ -1,12 +1,11 @@
 // Fitur Settings (FR-18) — tab pengaturan utama.
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/components/app_scaffold.dart';
 import '../../core/design/tokens/app_sizes.dart';
 import '../../core/design/tokens/text_styles.dart';
 import '../../core/l10n/app_strings.dart';
-import 'package:virtual_heart/services/settings/settings_service.dart';
 import 'widgets/appearance_section.dart';
 import 'widgets/data_privacy_section.dart';
 import 'widgets/language_section.dart';
@@ -21,7 +20,6 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
-    final settings = ref.watch(appSettingsProvider);
     final scheme = Theme.of(context).colorScheme;
 
     return AppScaffold(
@@ -43,17 +41,17 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            PersonaSection(settings: settings),
+            const PersonaSection(),
             const SizedBox(height: AppSizes.spaceLg),
-            AppearanceSection(settings: settings),
+            const AppearanceSection(),
             const SizedBox(height: AppSizes.spaceLg),
-            LanguageSection(settings: settings),
+            const LanguageSection(),
             const SizedBox(height: AppSizes.spaceLg),
-            ModelSection(settings: settings),
+            const ModelSection(),
             const SizedBox(height: AppSizes.spaceLg),
-            VoiceSection(settings: settings),
+            const VoiceSection(),
             const SizedBox(height: AppSizes.spaceLg),
-            NotificationsSection(settings: settings),
+            const NotificationsSection(),
             const SizedBox(height: AppSizes.spaceLg),
             const DataPrivacySection(),
           ],

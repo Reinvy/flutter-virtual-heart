@@ -17,6 +17,7 @@ class SettingsRow extends StatelessWidget {
     this.destructive = false,
     this.selected = false,
     this.showChevron = false,
+    this.hasInteractiveTrailing = false,
   });
 
   final IconData icon;
@@ -28,6 +29,10 @@ class SettingsRow extends StatelessWidget {
   final bool selected;
   final bool showChevron;
 
+  /// Set `true` bila [trailing] sudah berupa kontrol interaktif (`Switch`,
+  /// `TextButton`) agar tidak menghasilkan nested button semantics.
+  final bool hasInteractiveTrailing;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -35,66 +40,75 @@ class SettingsRow extends StatelessWidget {
         ? scheme.error
         : (selected ? AppColors.primaryDeepFor(context) : scheme.onSurface);
 
-    return Semantics(
-      button: onTap != null,
-      selected: selected,
-      child: Material(
-        color: selected ? scheme.surfaceContainerLow : Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSizes.rowMinHeight),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSizes.spaceMd,
-                vertical: AppSizes.spaceSm,
-              ),
-              child: Row(
-                children: [
-                  AppIconBadge(
-                    icon: icon,
-                    color: destructive ? scheme.error : scheme.onSurface,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          style: AppTextStyles.settingsLabel(color: titleColor),
-                        ),
-                        if (subtitle != null && subtitle!.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodySmall(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  ?trailing,
-                  if (trailing == null && showChevron)
-                    Padding(
-                      padding: const EdgeInsets.only(left: AppSizes.spaceXxs),
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: scheme.onSurfaceVariant,
+    final content = Material(
+      color: selected ? scheme.surfaceContainerLow : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSizes.rowMinHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.spaceMd,
+              vertical: AppSizes.spaceSm,
+            ),
+            child: Row(
+              children: [
+                AppIconBadge(
+                  icon: icon,
+                  color: destructive ? scheme.error : scheme.onSurface,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: AppTextStyles.settingsLabel(color: titleColor),
                       ),
-                    ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmall(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: AppSizes.spaceXs),
+                  trailing!,
                 ],
-              ),
+                if (trailing == null && showChevron)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSizes.spaceXxs),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
       ),
+    );
+
+    if (hasInteractiveTrailing) {
+      return MergeSemantics(child: content);
+    }
+
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      child: content,
     );
   }
 }

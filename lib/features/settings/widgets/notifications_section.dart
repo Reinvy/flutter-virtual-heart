@@ -1,33 +1,41 @@
 // Settings — Notifications (FR-15..FR-17 + status izin FR-18).
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/design/tokens/app_colors.dart';
 import '../../../core/design/tokens/app_sizes.dart';
 import '../../../core/design/tokens/text_styles.dart';
+import '../../../core/errors/app_logger.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../models/app_settings.dart';
 import '../../../services/notification_service.dart';
+import '../../../services/settings/settings_service.dart';
 import '../../notifications/notification_controller.dart';
-import 'package:virtual_heart/services/settings/settings_service.dart';
 import 'settings_permission_row.dart';
 import 'settings_row.dart';
 import 'settings_section.dart';
 
 class NotificationsSection extends ConsumerWidget {
-  final AppSettings settings;
-  const NotificationsSection({super.key, required this.settings});
+  const NotificationsSection({super.key});
+
+  static TimeOfDay _parseMorningTime(String raw) {
+    final parts = raw.split(':');
+    final hour = (int.tryParse(parts.first) ?? 7).clamp(0, 23);
+    final minute = (parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0).clamp(
+      0,
+      59,
+    );
+    return TimeOfDay(hour: hour, minute: minute);
+  }
 
   Future<void> _pickTime(BuildContext context, WidgetRef ref) async {
     final strings = ref.read(appStringsProvider);
     final current = ref.read(appSettingsProvider);
-    final parts = current.notificationMorningTime.split(':');
-    final initial = TimeOfDay(
-      hour: int.tryParse(parts.first) ?? 7,
-      minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0,
-    );
+    final initial = _parseMorningTime(current.notificationMorningTime);
 
     final picked = await showTimePicker(
       context: context,
@@ -41,16 +49,42 @@ class NotificationsSection extends ConsumerWidget {
         '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
     final latest = ref.read(appSettingsProvider);
     final updated = latest.copyWith(notificationMorningTime: timeStr);
-    await _apply(context, ref, updated);
+    await _apply(
+      context,
+      ref,
+      previous: latest,
+      updated: updated,
+      requiresPermission: updated.notificationMorningEnabled,
+    );
   }
 
-  /// Menyimpan perubahan lalu menyinkronkan jadwal; gagal → snackbar.
-  Future<void> _apply(BuildContext context, WidgetRef ref, AppSettings updated) async {
+  /// Menyimpan perubahan lalu menyinkronkan jadwal; bila [applySettings] gagal
+  /// saat mengaktifkan pengingat, rollback ke [previous] dan tampilkan SnackBar.
+  Future<void> _apply(
+    BuildContext context,
+    WidgetRef ref, {
+    required AppSettings previous,
+    required AppSettings updated,
+    required bool requiresPermission,
+  }) async {
     final strings = ref.read(appStringsProvider);
     try {
       ref.read(appSettingsProvider.notifier).save(updated);
-      await ref.read(notificationProvider.notifier).applySettings(updated);
-    } catch (_) {
+      final scheduled = await ref
+          .read(notificationProvider.notifier)
+          .applySettings(updated);
+      if (!scheduled && requiresPermission) {
+        ref.read(appSettingsProvider.notifier).save(previous);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.settingsNotifPermissionDeniedSnack)),
+        );
+      }
+    } catch (e) {
+      AppLogger.debug('Notification schedule apply failed', e);
+      if (requiresPermission) {
+        ref.read(appSettingsProvider.notifier).save(previous);
+      }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.settingsNotifPermissionDeniedSnack)),
@@ -67,7 +101,9 @@ class NotificationsSection extends ConsumerWidget {
   }) async {
     final strings = ref.read(appStringsProvider);
     if (enabled) {
-      final ok = await ref.read(notificationProvider.notifier).requestPermission();
+      final ok = await ref
+          .read(notificationProvider.notifier)
+          .requestPermission();
       if (!ok) {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -77,21 +113,46 @@ class NotificationsSection extends ConsumerWidget {
       }
     }
     if (!context.mounted) return;
-    await _apply(context, ref, build(ref.read(appSettingsProvider)));
+    final previous = ref.read(appSettingsProvider);
+    await _apply(
+      context,
+      ref,
+      previous: previous,
+      updated: build(previous),
+      requiresPermission: enabled,
+    );
   }
 
   Future<void> _pickCheckinHours(BuildContext context, WidgetRef ref) async {
     final strings = ref.read(appStringsProvider);
+    final currentHours = ref.read(
+      appSettingsProvider.select((s) => s.notificationCheckinHours),
+    );
+    final scheme = Theme.of(context).colorScheme;
+
     final selected = await showDialog<int>(
       context: context,
-      builder: (ctx) => SimpleDialog(
+      builder: (ctx) => AlertDialog(
         title: Text(strings.settingsCheckinHours),
-        children: [
-          for (final hours in AppSettings.checkinHourOptions)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(ctx).pop(hours),
-              child: Text(strings.settingsCheckinHoursValue(hours)),
-            ),
+        contentPadding: const EdgeInsets.only(top: AppSizes.spaceSm),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final hours in AppSettings.checkinHourOptions)
+              ListTile(
+                title: Text(strings.settingsCheckinHoursValue(hours)),
+                trailing: hours == currentHours
+                    ? Icon(Icons.check_rounded, color: scheme.primary)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(hours),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(strings.commonCancel),
+          ),
         ],
       ),
     );
@@ -99,12 +160,61 @@ class NotificationsSection extends ConsumerWidget {
 
     final latest = ref.read(appSettingsProvider);
     final updated = latest.copyWith(notificationCheckinHours: selected);
-    await _apply(context, ref, updated);
+    await _apply(
+      context,
+      ref,
+      previous: latest,
+      updated: updated,
+      requiresPermission: false,
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
+    final morningEnabled = ref.watch(
+      appSettingsProvider.select((s) => s.notificationMorningEnabled),
+    );
+    final morningTime = ref.watch(
+      appSettingsProvider.select((s) => s.notificationMorningTime),
+    );
+    final checkinEnabled = ref.watch(
+      appSettingsProvider.select((s) => s.notificationCheckinEnabled),
+    );
+    final checkinHours = ref.watch(
+      appSettingsProvider.select((s) => s.notificationCheckinHours),
+    );
+
+    final formattedTime = MaterialLocalizations.of(context).formatTimeOfDay(
+      _parseMorningTime(morningTime),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+
+    void onMorningToggle(bool value) {
+      unawaited(HapticFeedback.selectionClick());
+      unawaited(
+        _toggle(
+          context,
+          ref,
+          build: (current) =>
+              current.copyWith(notificationMorningEnabled: value),
+          enabled: value,
+        ),
+      );
+    }
+
+    void onCheckinToggle(bool value) {
+      unawaited(HapticFeedback.selectionClick());
+      unawaited(
+        _toggle(
+          context,
+          ref,
+          build: (current) =>
+              current.copyWith(notificationCheckinEnabled: value),
+          enabled: value,
+        ),
+      );
+    }
 
     return SettingsSection(
       title: strings.settingsNotifications,
@@ -114,56 +224,38 @@ class NotificationsSection extends ConsumerWidget {
           icon: Icons.wb_sunny_outlined,
           title: strings.settingsMorningMessage,
           subtitle: strings.settingsMorningMessageDesc,
+          hasInteractiveTrailing: true,
+          onTap: () => onMorningToggle(!morningEnabled),
           trailing: Switch.adaptive(
-            value: settings.notificationMorningEnabled,
-            onChanged: (v) async {
-              await HapticFeedback.selectionClick();
-              if (!context.mounted) return;
-              await _toggle(
-                context,
-                ref,
-                build: (current) => current.copyWith(notificationMorningEnabled: v),
-                enabled: v,
-              );
-            },
+            value: morningEnabled,
+            onChanged: onMorningToggle,
           ),
         ),
-        if (settings.notificationMorningEnabled)
+        if (morningEnabled)
           SettingsRow(
             icon: Icons.access_time_rounded,
             title: strings.settingsMorningTime,
             onTap: () => _pickTime(context, ref),
-            trailing: _ValueChevron(
-              value: settings.notificationMorningTime,
-            ),
+            trailing: _ValueChevron(value: formattedTime),
           ),
         SettingsRow(
           icon: Icons.timer_outlined,
           title: strings.settingsCheckin,
           subtitle: strings.settingsCheckinDesc,
+          hasInteractiveTrailing: true,
+          onTap: () => onCheckinToggle(!checkinEnabled),
           trailing: Switch.adaptive(
-            value: settings.notificationCheckinEnabled,
-            onChanged: (v) async {
-              await HapticFeedback.selectionClick();
-              if (!context.mounted) return;
-              await _toggle(
-                context,
-                ref,
-                build: (current) => current.copyWith(notificationCheckinEnabled: v),
-                enabled: v,
-              );
-            },
+            value: checkinEnabled,
+            onChanged: onCheckinToggle,
           ),
         ),
-        if (settings.notificationCheckinEnabled)
+        if (checkinEnabled)
           SettingsRow(
             icon: Icons.hourglass_bottom_rounded,
             title: strings.settingsCheckinHours,
             onTap: () => _pickCheckinHours(context, ref),
             trailing: _ValueChevron(
-              value: strings.settingsCheckinHoursValue(
-                settings.notificationCheckinHours,
-              ),
+              value: strings.settingsCheckinHoursValue(checkinHours),
             ),
           ),
         _NotificationPermissionTile(strings: strings),
@@ -223,15 +315,17 @@ class _NotificationPermissionTile extends ConsumerStatefulWidget {
       _NotificationPermissionTileState();
 }
 
-class _NotificationPermissionTileState extends ConsumerState<_NotificationPermissionTile>
+class _NotificationPermissionTileState
+    extends ConsumerState<_NotificationPermissionTile>
     with WidgetsBindingObserver {
   bool? _granted;
+  bool _permanentlyDenied = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    unawaited(_load());
   }
 
   @override
@@ -242,19 +336,40 @@ class _NotificationPermissionTileState extends ConsumerState<_NotificationPermis
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
   /// Hanya membaca status — tidak memunculkan dialog izin.
   Future<void> _load() async {
     final ok = await ref.read(notificationServiceProvider).hasPermission();
-    if (mounted) setState(() => _granted = ok);
+    var permBlocked = false;
+    if (ok == false) {
+      try {
+        final st = await Permission.notification.status;
+        permBlocked =
+            st == PermissionStatus.permanentlyDenied ||
+            st == PermissionStatus.restricted;
+      } catch (_) {
+        // Platform non-mobile tidak mendukung permission_handler.
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _granted = ok;
+        _permanentlyDenied = permBlocked;
+      });
+    }
   }
 
   Future<void> _request() async {
-    final ok = await ref.read(notificationProvider.notifier).requestPermission();
+    final ok = await ref
+        .read(notificationProvider.notifier)
+        .requestPermission();
     if (!mounted) return;
-    setState(() => _granted = ok);
+    setState(() {
+      _granted = ok;
+      if (!ok) _permanentlyDenied = true;
+    });
     if (ok) {
       await ref
           .read(notificationProvider.notifier)
@@ -279,20 +394,24 @@ class _NotificationPermissionTileState extends ConsumerState<_NotificationPermis
       );
     }
 
-    final undetermined = granted == null;
+    if (granted == false && _permanentlyDenied) {
+      return SettingsPermissionRow(
+        icon: Icons.notifications_off_outlined,
+        title: widget.strings.settingsNotifPermissionDenied,
+        subtitle: '',
+        state: SettingsPermissionState.denied,
+        actionLabel: widget.strings.settingsNotifPermissionOpenSettings,
+        onAction: _openSettings,
+      );
+    }
+
     return SettingsPermissionRow(
       icon: Icons.notifications_none_rounded,
-      title: undetermined
-          ? widget.strings.settingsNotifPermissionUndetermined
-          : widget.strings.settingsNotifPermissionDenied,
-      subtitle: widget.strings.settingsNotifPermissionOpenSettings,
-      state: undetermined
-          ? SettingsPermissionState.notRequested
-          : SettingsPermissionState.denied,
-      actionLabel: undetermined
-          ? widget.strings.settingsNotifPermissionEnable
-          : widget.strings.settingsNotifPermissionOpenSettings,
-      onAction: undetermined ? _request : _openSettings,
+      title: widget.strings.settingsNotifPermissionUndetermined,
+      subtitle: '',
+      state: SettingsPermissionState.notRequested,
+      actionLabel: widget.strings.settingsNotifPermissionEnable,
+      onAction: _request,
     );
   }
 }

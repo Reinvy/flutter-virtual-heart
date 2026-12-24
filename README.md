@@ -48,11 +48,11 @@ encrypted in OS secure storage.
 | Memory extraction | ✅ Implemented | facts merged by key, source snippet kept, last-referenced timestamp (optional in Cloud mode) |
 | Dynamic mood engine | ✅ Implemented | 5 moods, intensity 0–1, idle decay |
 | Content safety | ✅ Implemented | input + output gates with warm in-character deflections |
-| Voice input (STT) | ⚠️ Partial | independent backend: System, On-device Moonshine, **ElevenLabs Scribe**, **OpenAI-compatible / Groq Whisper**, **Google Gemini**; transcribing state in input bar; no waveform UI |
-| Voice output (TTS) | ⚠️ Partial | independent backend: System, On-device (Inflect/Matcha/Qwen3), **ElevenLabs** (account voices browser + stability/similarity/style/speed/speaker boost), **OpenAI-compatible**, **Google Gemini**; accurate completion callback for Cloud TTS (`audioplayers`), timer-estimated for on-device PCM |
-| Persona profile sheet & Hub | ✅ Implemented | Companion Hub (`/hub`) with status, starters, memory snapshot, Local/Cloud engine badge, profile sheet |
-| Notifications | ⚠️ Partial | morning message + check-in (1/3/6/12 h), localized copy, permission-aware, tap opens chat; special-day API has no UI |
-| Settings | ✅ Implemented | 4 theme presets × light/dark/system, language (ID/EN/mixed), AI engine (Local + Cloud BYOK + quick parameters), independent TTS/STT voice, notifications, data & privacy |
+| Voice input (STT) | ⚠️ Partial | independent backend: System, On-device Moonshine, **ElevenLabs Scribe**, **OpenAI-compatible / Groq Whisper**, **Google Gemini**; live recording HUD with timer & cancel + transcribing state; no waveform UI |
+| Voice output (TTS) | ⚠️ Partial | independent backend: System, On-device (Inflect/Matcha/Qwen3 with `FlutterPcmSound` drain callback), **ElevenLabs** (account voices browser + stability/similarity/style/speed/speaker boost), **OpenAI-compatible**, **Google Gemini**; accurate completion callback for Cloud (`audioplayers`) & on-device PCM |
+| Persona profile sheet & Hub | ✅ Implemented | Companion Hub (`/hub`) with time-of-day greeting, contextual starters + shuffle, memory snapshot, live Local/Cloud engine badge, profile sheet |
+| Notifications | ⚠️ Partial | morning message (nickname-personalized) + check-in (1/3/6/12 h), localized channels/copy, permission-aware with rollback, tap opens chat; special-day API has no UI |
+| Settings | ✅ Implemented | 4 theme presets × light/dark/system, language (ID/EN/mixed), AI engine (Local + Cloud BYOK + live status badge + quick parameters), independent TTS/STT voice, notifications, data & privacy (5-card Atelier privacy screen) |
 | Data privacy | ✅ Implemented | delete conversations/memory, reset persona, reset all data (clears cloud profiles, encrypted BYOK keys, HF token + exports), in-app hybrid privacy policy, export chat via OS save dialog |
 
 Voice selection is **global**, not per-persona. Known gaps & live-device unverified items are
@@ -134,9 +134,10 @@ verified ≥ 4.5:1 contrast). Tokens live in `lib/core/design/tokens/` (`AppColo
 
 All conversations, memories, persona, mood, settings, and cloud profiles are stored locally in
 ObjectBox, while BYOK API keys are stored encrypted via OS secure storage (`flutter_secure_storage`).
-There are no VirtualHeart servers, no accounts, and no analytics/telemetry. Outbound network calls
-occur only for HuggingFace model downloads, Google Fonts, and — optionally when you opt in to Cloud
-BYOK or Cloud Speech — direct device-to-provider requests to the endpoints you configure. Read
+There are no VirtualHeart servers, no accounts, and no analytics/telemetry. All 5 UI/display font
+families are bundled locally in `assets/fonts/` (zero font network requests). Outbound network calls
+occur only for HuggingFace model downloads and — optionally when you opt in to Cloud BYOK or Cloud
+Speech — direct device-to-provider requests to the endpoints you configure. Read
 [`docs/PRIVACY.md`](docs/PRIVACY.md) for full details.
 
 ## 📚 Documentation

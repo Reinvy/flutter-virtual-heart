@@ -1,4 +1,6 @@
 // Bottom sheet konfigurasi Cloud TTS & Cloud STT (ElevenLabs / OpenAI-compatible / Google Gemini).
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,7 @@ import '../../../core/design/tokens/app_colors.dart';
 import '../../../core/design/tokens/app_effects.dart';
 import '../../../core/design/tokens/app_sizes.dart';
 import '../../../core/design/tokens/text_styles.dart';
+import '../../../core/errors/app_logger.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../models/app_settings.dart';
 import '../../../models/cloud_speech_config.dart';
@@ -47,6 +50,8 @@ class CloudSpeechConfigSheet extends ConsumerStatefulWidget {
 
 class _CloudSpeechConfigSheetState
     extends ConsumerState<CloudSpeechConfigSheet> {
+  late final TtsService _ttsService;
+
   late final TextEditingController _primaryKeyCtrl;
   late final TextEditingController _secondaryKeyCtrl; // OpenAI STT key terpisah
   late final TextEditingController _baseUrlCtrl;
@@ -90,6 +95,7 @@ class _CloudSpeechConfigSheetState
   @override
   void initState() {
     super.initState();
+    _ttsService = ref.read(ttsServiceProvider);
     final cfg = ref.read(cloudSpeechConfigProvider);
     _primaryKeyCtrl = TextEditingController();
     _secondaryKeyCtrl = TextEditingController();
@@ -124,11 +130,15 @@ class _CloudSpeechConfigSheetState
         _sttPromptCtrl = TextEditingController();
       case 'openai':
         _baseUrlCtrl = TextEditingController(text: cfg.openaiTtsBaseUrl);
-        _secondaryBaseUrlCtrl = TextEditingController(text: cfg.openaiSttBaseUrl);
+        _secondaryBaseUrlCtrl = TextEditingController(
+          text: cfg.openaiSttBaseUrl,
+        );
         _ttsModelCtrl = TextEditingController(text: cfg.openaiTtsModel);
         _sttModelCtrl = TextEditingController(text: cfg.openaiSttModel);
         _voiceCtrl = TextEditingController(text: cfg.openaiTtsVoice);
-        _instructionsCtrl = TextEditingController(text: cfg.openaiTtsInstructions);
+        _instructionsCtrl = TextEditingController(
+          text: cfg.openaiTtsInstructions,
+        );
         _sttPromptCtrl = TextEditingController(text: cfg.openaiSttPrompt);
       default: // google
         _baseUrlCtrl = TextEditingController(text: cfg.googleSpeechBaseUrl);
@@ -136,11 +146,44 @@ class _CloudSpeechConfigSheetState
         _ttsModelCtrl = TextEditingController(text: cfg.googleTtsModel);
         _sttModelCtrl = TextEditingController(text: cfg.googleSttModel);
         _voiceCtrl = TextEditingController(text: cfg.googleTtsVoiceName);
-        _instructionsCtrl = TextEditingController(text: cfg.googleTtsStylePrompt);
+        _instructionsCtrl = TextEditingController(
+          text: cfg.googleTtsStylePrompt,
+        );
         _sttPromptCtrl = TextEditingController();
     }
 
-    _loadKeyFlags();
+    _voiceCtrl.addListener(_onVoiceFieldChanged);
+    _ttsModelCtrl.addListener(_onReactiveFieldChanged);
+    _sttModelCtrl.addListener(_onReactiveFieldChanged);
+
+    unawaited(_loadKeyFlags());
+  }
+
+  void _onReactiveFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onVoiceFieldChanged() {
+    if (widget.provider == 'elevenlabs') {
+      final typedId = _voiceCtrl.text.trim();
+      String? matchedName;
+      for (final v in _accountVoices) {
+        if (v.voiceId == typedId) {
+          matchedName = v.name;
+          break;
+        }
+      }
+      if (matchedName == null) {
+        for (final preset in kElevenLabsVoicePresets) {
+          if (preset.voiceId == typedId) {
+            matchedName = preset.name;
+            break;
+          }
+        }
+      }
+      _elVoiceName = matchedName ?? (typedId.isEmpty ? 'Sarah' : typedId);
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadKeyFlags() async {
@@ -163,8 +206,44 @@ class _CloudSpeechConfigSheetState
     }
   }
 
+  Future<void> _clearSavedKey({required bool secondary}) async {
+    final strings = ref.read(appStringsProvider);
+    final notifier = ref.read(cloudSpeechConfigProvider.notifier);
+    final secretKey = switch (widget.provider) {
+      'elevenlabs' => SecretKeys.elevenLabs,
+      'openai' => secondary ? SecretKeys.openaiStt : SecretKeys.openaiTts,
+      _ => SecretKeys.googleSpeech,
+    };
+    try {
+      await notifier.deleteSpeechKey(secretKey);
+      if (!mounted) return;
+      setState(() {
+        if (secondary) {
+          _hasSecondaryKey = false;
+          _secondaryKeyCtrl.clear();
+        } else {
+          _hasPrimaryKey = false;
+          _primaryKeyCtrl.clear();
+        }
+        _statusMsg = strings.speechKeyCleared;
+        _statusIsError = false;
+      });
+    } catch (e, st) {
+      AppLogger.error('Failed to clear speech API key', e, st);
+      if (!mounted) return;
+      setState(() {
+        _statusMsg = strings.cloudSecretSaveFailed;
+        _statusIsError = true;
+      });
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_ttsService.stop());
+    _voiceCtrl.removeListener(_onVoiceFieldChanged);
+    _ttsModelCtrl.removeListener(_onReactiveFieldChanged);
+    _sttModelCtrl.removeListener(_onReactiveFieldChanged);
     _primaryKeyCtrl.dispose();
     _secondaryKeyCtrl.dispose();
     _baseUrlCtrl.dispose();
@@ -181,58 +260,65 @@ class _CloudSpeechConfigSheetState
     final base = ref.read(cloudSpeechConfigProvider);
     switch (widget.provider) {
       case 'elevenlabs':
-        return base.copyWith(
-          elevenLabsBaseUrl: _baseUrlCtrl.text.trim(),
-          elevenLabsVoiceId: _voiceCtrl.text.trim(),
-          elevenLabsVoiceName: _elVoiceName,
-          elevenLabsTtsModel: _ttsModelCtrl.text.trim(),
-          elevenLabsStability: _elStability,
-          elevenLabsSimilarityBoost: _elSimilarity,
-          elevenLabsStyle: _elStyle,
-          elevenLabsSpeed: _elSpeed,
-          elevenLabsUseSpeakerBoost: _elSpeakerBoost,
-          elevenLabsOutputFormat: _elFormat,
-          elevenLabsSttModel: _sttModelCtrl.text.trim(),
-          elevenLabsSttTagAudioEvents: _elSttTagEvents,
-          elevenLabsSttDiarize: _elSttDiarize,
-          timeoutSeconds: _timeoutSeconds,
-        ).normalized();
+        return base
+            .copyWith(
+              elevenLabsBaseUrl: _baseUrlCtrl.text.trim(),
+              elevenLabsVoiceId: _voiceCtrl.text.trim(),
+              elevenLabsVoiceName: _elVoiceName,
+              elevenLabsTtsModel: _ttsModelCtrl.text.trim(),
+              elevenLabsStability: _elStability,
+              elevenLabsSimilarityBoost: _elSimilarity,
+              elevenLabsStyle: _elStyle,
+              elevenLabsSpeed: _elSpeed,
+              elevenLabsUseSpeakerBoost: _elSpeakerBoost,
+              elevenLabsOutputFormat: _elFormat,
+              elevenLabsSttModel: _sttModelCtrl.text.trim(),
+              elevenLabsSttTagAudioEvents: _elSttTagEvents,
+              elevenLabsSttDiarize: _elSttDiarize,
+              timeoutSeconds: _timeoutSeconds,
+            )
+            .normalized();
       case 'openai':
-        return base.copyWith(
-          openaiTtsReuseLlmKey: _reuseTtsKey,
-          openaiTtsBaseUrl: _baseUrlCtrl.text.trim(),
-          openaiTtsModel: _ttsModelCtrl.text.trim(),
-          openaiTtsVoice: _voiceCtrl.text.trim(),
-          openaiTtsSpeed: _openAiTtsSpeed,
-          openaiTtsInstructions: _instructionsCtrl.text.trim(),
-          openaiTtsFormat: _openAiTtsFormat,
-          openaiSttReuseLlmKey: _reuseSttKey,
-          openaiSttBaseUrl: _secondaryBaseUrlCtrl.text.trim(),
-          openaiSttModel: _sttModelCtrl.text.trim(),
-          openaiSttPrompt: _sttPromptCtrl.text.trim(),
-          openaiSttTemperature: _openAiSttTemp,
-          timeoutSeconds: _timeoutSeconds,
-        ).normalized();
+        return base
+            .copyWith(
+              openaiTtsReuseLlmKey: _reuseTtsKey,
+              openaiTtsBaseUrl: _baseUrlCtrl.text.trim(),
+              openaiTtsModel: _ttsModelCtrl.text.trim(),
+              openaiTtsVoice: _voiceCtrl.text.trim(),
+              openaiTtsSpeed: _openAiTtsSpeed,
+              openaiTtsInstructions: _instructionsCtrl.text.trim(),
+              openaiTtsFormat: _openAiTtsFormat,
+              openaiSttReuseLlmKey: _reuseSttKey,
+              openaiSttBaseUrl: _secondaryBaseUrlCtrl.text.trim(),
+              openaiSttModel: _sttModelCtrl.text.trim(),
+              openaiSttPrompt: _sttPromptCtrl.text.trim(),
+              openaiSttTemperature: _openAiSttTemp,
+              timeoutSeconds: _timeoutSeconds,
+            )
+            .normalized();
       default:
-        return base.copyWith(
-          googleSpeechReuseLlmKey: _googleReuseKey,
-          googleSpeechBaseUrl: _baseUrlCtrl.text.trim(),
-          googleTtsModel: _ttsModelCtrl.text.trim(),
-          googleTtsVoiceName: _voiceCtrl.text.trim(),
-          googleTtsStylePrompt: _instructionsCtrl.text.trim(),
-          googleSttModel: _sttModelCtrl.text.trim(),
-          timeoutSeconds: _timeoutSeconds,
-        ).normalized();
+        return base
+            .copyWith(
+              googleSpeechReuseLlmKey: _googleReuseKey,
+              googleSpeechBaseUrl: _baseUrlCtrl.text.trim(),
+              googleTtsModel: _ttsModelCtrl.text.trim(),
+              googleTtsVoiceName: _voiceCtrl.text.trim(),
+              googleTtsStylePrompt: _instructionsCtrl.text.trim(),
+              googleSttModel: _sttModelCtrl.text.trim(),
+              timeoutSeconds: _timeoutSeconds,
+            )
+            .normalized();
     }
   }
 
-  Future<String> _resolveDraftTtsKey() async {
+  /// Menghormati input key yang sedang diketik DAN toggle `reuseLlmKey` draft
+  /// di dalam sheet (bukan flag lama yang tersimpan).
+  Future<String> _resolveDraftTtsKey(CloudSpeechConfig draft) async {
     final typed = _primaryKeyCtrl.text.trim();
     if (typed.isNotEmpty) return typed;
-    // Simpan sementara flag reuse tidak mengubah store, baca resolver notifier.
     return ref
         .read(cloudSpeechConfigProvider.notifier)
-        .resolveTtsApiKey(widget.provider);
+        .resolveTtsApiKey(widget.provider, draftConfig: draft);
   }
 
   Future<void> _loadElevenLabsVoices() async {
@@ -243,7 +329,8 @@ class _CloudSpeechConfigSheetState
       _statusMsg = null;
     });
     try {
-      final key = await _resolveDraftTtsKey();
+      final draft = _buildDraftConfig();
+      final key = await _resolveDraftTtsKey(draft);
       final voices = await ref
           .read(genkitCloudClientProvider)
           .fetchElevenLabsVoices(
@@ -256,7 +343,8 @@ class _CloudSpeechConfigSheetState
         _statusMsg = '${strings.elevenLabsVoicesLoaded} (${voices.length})';
         _statusIsError = false;
       });
-    } catch (_) {
+    } catch (e) {
+      AppLogger.debug('Failed to load ElevenLabs voices', e);
       if (!mounted) return;
       setState(() {
         _statusMsg = strings.speechTestVoiceFailed;
@@ -277,8 +365,8 @@ class _CloudSpeechConfigSheetState
     });
     try {
       final draft = _buildDraftConfig();
-      final apiKey = await _resolveDraftTtsKey();
-      final ok = await TtsService().speak(
+      final apiKey = await _resolveDraftTtsKey(draft);
+      final ok = await _ttsService.speak(
         strings.speechTestVoiceSample,
         backend: widget.provider,
         languageCode: settings.language == AppLanguage.english
@@ -312,11 +400,12 @@ class _CloudSpeechConfigSheetState
       return;
     }
 
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _statusMsg = null;
+    });
     try {
       final notifier = ref.read(cloudSpeechConfigProvider.notifier);
-      notifier.save(_buildDraftConfig());
-
       final primary = _primaryKeyCtrl.text.trim();
       final secondary = _secondaryKeyCtrl.text.trim();
       if (widget.provider == 'elevenlabs' && primary.isNotEmpty) {
@@ -332,10 +421,31 @@ class _CloudSpeechConfigSheetState
         await notifier.saveSpeechApiKey(SecretKeys.googleSpeech, primary);
       }
 
+      notifier.save(_buildDraftConfig());
       if (mounted) Navigator.of(context).pop();
+    } catch (e, st) {
+      AppLogger.error('Cloud speech save failed', e, st);
+      if (mounted) {
+        setState(() {
+          _statusMsg = strings.cloudSecretSaveFailed;
+          _statusIsError = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  static String _localizedStyleTag(AppStrings strings, String rawTag) {
+    final lower = rawTag.toLowerCase();
+    if (lower.contains('expressive')) return strings.speechVoiceStyleExpressive;
+    if (lower.contains('gentle')) return strings.speechVoiceStyleGentle;
+    if (lower.contains('(m)')) {
+      return lower.contains('warm')
+          ? strings.speechVoiceStyleWarmMale
+          : strings.speechVoiceStyleCalmMale;
+    }
+    return strings.speechVoiceStyleWarm;
   }
 
   @override
@@ -364,82 +474,88 @@ class _CloudSpeechConfigSheetState
           maxChildSize: 0.96,
           expand: false,
           builder: (context, scrollController) {
-          return Column(
-            children: [
-              const SizedBox(height: 10),
-              appSheetHandle(context),
-              appSheetHeader(
-                context,
-                title: '${strings.speechCloudConfigTitle} · $providerName',
-                closeTooltip: strings.commonClose,
-                onClose: () => Navigator.of(context).pop(),
-              ),
-              Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: EdgeInsets.fromLTRB(
-                    AppSizes.pageGutter,
-                    AppSizes.spaceMd,
-                    AppSizes.pageGutter,
-                    MediaQuery.viewInsetsOf(context).bottom + AppSizes.spaceLg,
-                  ),
-                  children: [
-                    if (widget.provider == 'elevenlabs')
-                      ..._buildElevenLabsFields(strings, scheme)
-                    else if (widget.provider == 'openai')
-                      ..._buildOpenAiFields(strings, scheme)
-                    else
-                      ..._buildGoogleFields(strings, scheme),
-                    const SizedBox(height: AppSizes.spaceSm),
-                    _speechSlider(
-                      context,
-                      label: strings.speechCloudTimeout,
-                      value: _timeoutSeconds.toDouble(),
-                      min: 10,
-                      max: 120,
-                      divisions: 11,
-                      valueText: '${_timeoutSeconds}s',
-                      onChanged: (v) => setState(
-                        () => _timeoutSeconds = (v / 10).round() * 10,
-                      ),
+            return Column(
+              children: [
+                const SizedBox(height: 10),
+                appSheetHandle(context),
+                appSheetHeader(
+                  context,
+                  title: '${strings.speechCloudConfigTitle} · $providerName',
+                  closeTooltip: strings.commonClose,
+                  onClose: () => Navigator.of(context).pop(),
+                ),
+                Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+                Expanded(
+                  child: ListView(
+                    controller: scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSizes.pageGutter,
+                      AppSizes.spaceMd,
+                      AppSizes.pageGutter,
+                      MediaQuery.viewInsetsOf(context).bottom +
+                          AppSizes.spaceLg,
                     ),
-                    if (_statusMsg != null) ...[
-                      const SizedBox(height: AppSizes.spaceXs),
-                      Text(
-                        _statusMsg!,
-                        style: AppTextStyles.bodySmall(
-                          color: _statusIsError
-                              ? scheme.error
-                              : AppColors.successFor(context),
+                    children: [
+                      if (widget.provider == 'elevenlabs')
+                        ..._buildElevenLabsFields(strings, scheme)
+                      else if (widget.provider == 'openai')
+                        ..._buildOpenAiFields(strings, scheme)
+                      else
+                        ..._buildGoogleFields(strings, scheme),
+                      const SizedBox(height: AppSizes.spaceSm),
+                      _speechSlider(
+                        context,
+                        label: strings.speechCloudTimeout,
+                        value: _timeoutSeconds.toDouble(),
+                        min: 10,
+                        max: 120,
+                        divisions: 11,
+                        valueText: '${_timeoutSeconds}s',
+                        onChanged: (v) => setState(
+                          () => _timeoutSeconds = (v / 10).round() * 10,
                         ),
                       ),
+                      if (_statusMsg != null) ...[
+                        const SizedBox(height: AppSizes.spaceXs),
+                        Text(
+                          _statusMsg!,
+                          style: AppTextStyles.bodySmall(
+                            color: _statusIsError
+                                ? scheme.error
+                                : AppColors.successFor(context),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSizes.spaceMd),
+                      SecondaryButton(
+                        label: strings.speechTestVoice,
+                        icon: Icons.volume_up_rounded,
+                        onPressed: _testingVoice ? null : _testVoice,
+                      ),
+                      const SizedBox(height: AppSizes.spaceXs),
+                      PrimaryButton(
+                        label: strings.settingsSaveChanges,
+                        loading: _saving,
+                        icon: Icons.check_rounded,
+                        onPressed: _saving ? null : _save,
+                      ),
                     ],
-                    const SizedBox(height: AppSizes.spaceMd),
-                    SecondaryButton(
-                      label: strings.speechTestVoice,
-                      icon: Icons.volume_up_rounded,
-                      onPressed: _testingVoice ? null : _testVoice,
-                    ),
-                    const SizedBox(height: AppSizes.spaceXs),
-                    PrimaryButton(
-                      label: strings.settingsSaveChanges,
-                      loading: _saving,
-                      icon: Icons.check_rounded,
-                      onPressed: _saving ? null : _save,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
   List<Widget> _buildElevenLabsFields(AppStrings strings, ColorScheme scheme) {
+    final accountIds = {for (final v in _accountVoices) v.voiceId};
+    final uniquePresets = kElevenLabsVoicePresets
+        .where((p) => !accountIds.contains(p.voiceId))
+        .toList();
+
     return [
       TextField(
         controller: _primaryKeyCtrl,
@@ -451,6 +567,9 @@ class _CloudSpeechConfigSheetState
               : strings.cloudApiKeyHint,
           prefixIcon: const Icon(Icons.key_rounded),
           suffixIcon: IconButton(
+            tooltip: _obscurePrimary
+                ? strings.modelShowSecret
+                : strings.modelHideSecret,
             icon: Icon(
               _obscurePrimary
                   ? Icons.visibility_outlined
@@ -460,6 +579,15 @@ class _CloudSpeechConfigSheetState
           ),
         ),
       ),
+      if (_hasPrimaryKey)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _clearSavedKey(secondary: false),
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
+            label: Text(strings.speechClearSavedKey),
+          ),
+        ),
       const SizedBox(height: AppSizes.spaceSm),
       TextField(
         controller: _baseUrlCtrl,
@@ -508,9 +636,11 @@ class _CloudSpeechConfigSheetState
                 _elVoiceName = v.name;
               }),
             ),
-          for (final preset in kElevenLabsVoicePresets)
+          for (final preset in uniquePresets)
             ChoiceChip(
-              label: Text('${preset.name} · ${preset.styleTag}'),
+              label: Text(
+                '${preset.name} · ${_localizedStyleTag(strings, preset.styleTag)}',
+              ),
               selected: _voiceCtrl.text.trim() == preset.voiceId,
               onSelected: (_) => setState(() {
                 _voiceCtrl.text = preset.voiceId;
@@ -662,6 +792,9 @@ class _CloudSpeechConfigSheetState
               : strings.cloudApiKeyHint,
           prefixIcon: const Icon(Icons.key_rounded),
           suffixIcon: IconButton(
+            tooltip: _obscurePrimary
+                ? strings.modelShowSecret
+                : strings.modelHideSecret,
             icon: Icon(
               _obscurePrimary
                   ? Icons.visibility_outlined
@@ -671,6 +804,15 @@ class _CloudSpeechConfigSheetState
           ),
         ),
       ),
+      if (_hasPrimaryKey)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _clearSavedKey(secondary: false),
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
+            label: Text('${strings.speechClearSavedKey} (TTS)'),
+          ),
+        ),
       const SizedBox(height: AppSizes.spaceSm),
       TextField(
         controller: _baseUrlCtrl,
@@ -743,6 +885,11 @@ class _CloudSpeechConfigSheetState
         ),
       ),
       const SizedBox(height: AppSizes.spaceSm),
+      Text(
+        strings.openAiTtsFormat,
+        style: AppTextStyles.bodySmall(color: scheme.onSurfaceVariant),
+      ),
+      const SizedBox(height: 6),
       Wrap(
         spacing: 6,
         runSpacing: 6,
@@ -774,6 +921,9 @@ class _CloudSpeechConfigSheetState
               : strings.cloudApiKeyHint,
           prefixIcon: const Icon(Icons.key_rounded),
           suffixIcon: IconButton(
+            tooltip: _obscureSecondary
+                ? strings.modelShowSecret
+                : strings.modelHideSecret,
             icon: Icon(
               _obscureSecondary
                   ? Icons.visibility_outlined
@@ -784,6 +934,15 @@ class _CloudSpeechConfigSheetState
           ),
         ),
       ),
+      if (_hasSecondaryKey)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _clearSavedKey(secondary: true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
+            label: Text('${strings.speechClearSavedKey} (STT)'),
+          ),
+        ),
       const SizedBox(height: AppSizes.spaceSm),
       TextField(
         controller: _secondaryBaseUrlCtrl,
@@ -869,6 +1028,9 @@ class _CloudSpeechConfigSheetState
               : strings.cloudApiKeyHint,
           prefixIcon: const Icon(Icons.key_rounded),
           suffixIcon: IconButton(
+            tooltip: _obscurePrimary
+                ? strings.modelShowSecret
+                : strings.modelHideSecret,
             icon: Icon(
               _obscurePrimary
                   ? Icons.visibility_outlined
@@ -878,6 +1040,15 @@ class _CloudSpeechConfigSheetState
           ),
         ),
       ),
+      if (_hasPrimaryKey)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _clearSavedKey(secondary: false),
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
+            label: Text(strings.speechClearSavedKey),
+          ),
+        ),
       const SizedBox(height: AppSizes.spaceSm),
       TextField(
         controller: _baseUrlCtrl,

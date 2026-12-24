@@ -180,7 +180,11 @@ class CloudSpeechConfigNotifier extends Notifier<CloudSpeechConfig> {
   /// dan `google`, bila key khusus kosong dan toggle `reuseLlmKey` aktif,
   /// otomatis memakai API key dari profil LLM dengan tipe & host endpoint
   /// efektif yang sama (mencegah kebocoran key lintas provider).
-  Future<String> resolveTtsApiKey(String backend) async {
+  Future<String> resolveTtsApiKey(
+    String backend, {
+    CloudSpeechConfig? draftConfig,
+  }) async {
+    final cfg = draftConfig ?? state;
     final secrets = ref.read(secretStoreProvider);
     switch (backend) {
       case 'elevenlabs':
@@ -188,20 +192,20 @@ class CloudSpeechConfigNotifier extends Notifier<CloudSpeechConfig> {
       case 'openai':
         final dedicated = (await secrets.read(SecretKeys.openaiTts)) ?? '';
         if (dedicated.isNotEmpty) return dedicated;
-        if (state.openaiTtsReuseLlmKey) {
+        if (cfg.openaiTtsReuseLlmKey) {
           return _findLlmKeyForType(
             LlmProviderType.openai,
-            targetBaseUrl: state.openaiTtsBaseUrl,
+            targetBaseUrl: cfg.openaiTtsBaseUrl,
           );
         }
         return '';
       case 'google':
         final dedicated = (await secrets.read(SecretKeys.googleSpeech)) ?? '';
         if (dedicated.isNotEmpty) return dedicated;
-        if (state.googleSpeechReuseLlmKey) {
+        if (cfg.googleSpeechReuseLlmKey) {
           return _findLlmKeyForType(
             LlmProviderType.google,
-            targetBaseUrl: state.googleSpeechBaseUrl,
+            targetBaseUrl: cfg.googleSpeechBaseUrl,
           );
         }
         return '';
